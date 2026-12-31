@@ -23,6 +23,9 @@ jobs:
           .\BrowserProbe.exe
           if ($LASTEXITCODE -ne 0) {throw "Browser probe failed with exit code $LASTEXITCODE"}
           Copy-Item notice.png docs/notice.png
+          Copy-Item configured.png docs/mouse.png
+          Copy-Item mouse5.png docs/mouse5.png
+          Copy-Item function.png docs/function.png
           Copy-Item settings.png docs/voice-control.png
           Copy-Item dictation.png docs/dictation.png
           Copy-Item listening.png docs/listening.png
@@ -30,7 +33,7 @@ jobs:
           (Get-FileHash .\VoiceControl.exe).Hash | Set-Content -Encoding ascii docs/preview-sha256.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f docs/notice.png docs/listening.png docs/dictation.png VoiceControl.exe docs/voice-control.png docs/indicator.png docs/preview-sha256.txt
+          git add -f docs/mouse.png docs/mouse5.png docs/function.png docs/notice.png docs/listening.png docs/dictation.png VoiceControl.exe docs/voice-control.png docs/indicator.png docs/preview-sha256.txt
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) {exit 0}
           git commit -m "Refresh tested Windows preview and native screenshots"

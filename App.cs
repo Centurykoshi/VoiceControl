@@ -187,9 +187,9 @@ partial class VoiceControl:Form {
             item.Padding=new Padding(8,4,8,4);
         }
         var picker=Btn("Caps Lock",267,280,157,39,2,()=>{});
-        picker.Click+=(s,e)=>options.Show(picker,0,picker.Height);
+        picker.Click+=(s,e)=>{page.Preview(0);options.Show(picker,0,picker.Height);};
         shortcut.SelectedIndexChanged+=(s,e)=>{
-            sky.shortcut=picker.Text=shortcut.SelectedItem.ToString();
+            sky.shortcut=picker.Text=shortcut.SelectedItem.ToString();page.Preview(0);
             previewKey=shortcut.SelectedIndex==0?20:111+shortcut.SelectedIndex;
             sky.Invalidate();
         };
@@ -201,8 +201,13 @@ partial class VoiceControl:Form {
             mouseMenu.Items.Add(secondary.Items[i].ToString(),null,(s,e)=>secondary.SelectedIndex=n).Padding=new Padding(8,4,8,4);
         }
         var second=Btn("Off",267,374,157,39,2,()=>{});
-        second.Click+=(s,e)=>mouseMenu.Show(second,0,second.Height);
-        secondary.SelectedIndexChanged+=(s,e)=>second.Text=secondary.SelectedItem.ToString();
+        second.Click+=(s,e)=>{page.Preview(secondary.SelectedIndex);mouseMenu.Show(second,0,second.Height);};
+        secondary.SelectedIndexChanged+=(s,e)=>{
+            second.Text=secondary.SelectedItem.ToString();page.Preview(secondary.SelectedIndex);
+            if(!test && mouseCallback!=null && secondary.SelectedIndex>0 && mouseHook==IntPtr.Zero)
+                mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
+            sky.Invalidate();
+        };
         second.AccessibleName="Secondary shortcut";
         picker.AccessibleName="Hold shortcut";
         live=Btn("",378,471,46,33,3,()=>UpdateLive(!live.enabledLive));
@@ -226,7 +231,7 @@ partial class VoiceControl:Form {
         sky.MouseClick+=(s,e)=>{
             if(!sky.Canvas.Contains(e.Location))return;
             if(e.Button==MouseButtons.Right){pageMenu.Show(sky,e.Location);return;}
-            ActiveControl=null;
+            ActiveControl=null;page.preview=false;
             if(!ValidKey(trialKey)){
                 status.Text="Paste your Gemini API key to try dictation.";secret.Focus();
             }else status.Text="Hold "+sky.shortcut+" to dictate. Esc stops dictation.";
@@ -300,7 +305,9 @@ partial class VoiceControl:Form {
                 BeginInvoke((Action)(()=>Release(duration,false)));
                 return (IntPtr)1;
             }
-            if(msg==(IntPtr)0x20B && button==mouseButton && mouseButton!=0 && key.Length>0 &&
+            bool local=Target.GetForegroundWindow()==Handle;
+            int bound=local?secondary.SelectedIndex:mouseButton;
+            if(msg==(IntPtr)0x20B && button==bound && bound!=0 && (local?trialKey.Length>0:key.Length>0) &&
                     !held && heldMouse==0){
                 heldMouse=button;var win=Target.GetForegroundWindow();clock.Restart();
                 BeginInvoke((Action)(()=>BeginSession(win)));
@@ -405,10 +412,15 @@ partial class VoiceControl:Form {
                     f.secret.Text="preview-only-dummy";f.sky.ready=true;f.secondary.SelectedIndex=1;
                     foreach(Control c in f.sky.Controls)if(c.Text=="Forget key")c.Visible=true;
                     f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("configured.png");
+                    f.secondary.SelectedIndex=2;
+                    f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("mouse5.png");
+                    f.shortcut.SelectedIndex=8;
+                    f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("function.png");
+                    f.shortcut.SelectedIndex=0;f.secondary.SelectedIndex=1;
                     f.page.Text=standalone.Transcript;
                     if(f.page.Text!= "Hello world!")return 18;
                     f.page.recording=true;f.page.energy=.84;
-                    f.page.Text="Words appear as I speak.";
+                    f.page.Text="Words appear as I speak.";f.page.FinishAnimation();
                     f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("dictation.png");
                     using(var note=new Bitmap(340,90))using(var g=Graphics.FromImage(note)){
                         Notice.Draw(g,"Very low input. Check the default microphone and its level in Windows Sound settings.");
