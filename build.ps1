@@ -14,18 +14,18 @@ if (!$icon) {throw 'Missing Windows application icon'}
 $bitmap = $icon.ToBitmap()
 try {
     $light = 0
-    $dark = 0
+    $clear = 0
     for ($x=0; $x -lt $bitmap.Width; $x++) {
         for ($y=0; $y -lt $bitmap.Height; $y++) {
             $pixel = $bitmap.GetPixel($x,$y)
+            if ($pixel.A -eq 0) {$clear++}
             if ($pixel.A -lt 200) {continue}
-            if ($pixel.GetBrightness() -lt 0.2) {$dark++}
             if ($pixel.GetBrightness() -gt 0.7) {$light++}
         }
     }
     $area = $bitmap.Width * $bitmap.Height
-    if ($dark -lt $area*0.45 -or $light -lt $area*0.03) {throw 'Icon lacks visible tile or waveform'}
-    Write-Host "Windows icon verified at $($bitmap.Width) px ($dark dark, $light bright)"
+    if ($clear -lt $area*0.45 -or $light -lt $area*0.03) {throw 'Icon lacks transparent background or white waveform'}
+    Write-Host "Windows icon verified at $($bitmap.Width) px ($clear transparent, $light bright)"
 } finally {
     $bitmap.Dispose()
     $icon.Dispose()
