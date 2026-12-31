@@ -1,36 +1,55 @@
 using System;
 using System.Drawing;
-using System.Windows.Forms;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 
-// A read-only page. Draw only text, without an edit handle or input chrome.
-sealed class Transcript : Control {
-    int offset, limit;
-    const TextFormatFlags Layout = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix |
-        TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
-    public Transcript(){
-        DoubleBuffered=true;
-        AccessibleRole=AccessibleRole.StaticText;
-        AccessibleName="Dictation";
-        BackColor=Art.C(0x161619);
-        ForeColor=Art.C(0xe5e5e5);
-        Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
-        SetBounds(38,457,371,61);
+// Draw directly into the shared starfield. No native edit control or child background.
+sealed class Transcript : IDisposable {
+    readonly Font words=new Font("Segoe UI",26,GraphicsUnit.Pixel);
+    readonly Font prompt=new Font("Segoe UI",20,GraphicsUnit.Pixel);
+    readonly StringFormat format=new StringFormat{Alignment=StringAlignment.Center};
+    int offset,limit,measuredWidth;
+    float height;
+    string value="";
+    public bool recording,finishing;
+    public double energy;
+    public string Text {
+        get{return value;}
+        set{if(this.value==value)return;this.value=value;measuredWidth=0;}
     }
-    protected override void OnMouseDown(MouseEventArgs e){
-        Focus();base.OnMouseDown(e);
+    public void Scroll(int delta){
+        offset=Math.Max(0,Math.Min(limit,offset-Math.Sign(delta)*72));
     }
-    protected override void OnTextChanged(EventArgs e){
-        base.OnTextChanged(e);
-        AccessibleDescription=Text;
-        limit=Math.Max(0,TextRenderer.MeasureText(Text,Font,new Size(Width,int.MaxValue),Layout).Height-Height);
-        offset=limit;
-        Invalidate();
+    public void Draw(Graphics g,Rectangle bounds,string shortcut,double time){
+        int cx=bounds.Left+bounds.Width/2,cy=bounds.Top+bounds.Height/2;
+        int width=bounds.Width-96;
+        bool empty=value.Length==0;
+        var font=empty?prompt:words;
+        string caption=empty?(recording?(finishing?"Finishing…":"Listening"):"Hold "+shortcut+" to dictate"):value;
+        if(empty || measuredWidth!=width){
+            height=g.MeasureString(caption,font,width,format).Height;
+            limit=Math.Max(0,(int)Math.Ceiling(height)-bounds.Height+190);
+            offset=limit;
+            measuredWidth=empty?0:width;
+        }
+        int visible=(int)Math.Ceiling(height)-limit;
+        int y=cy-visible/2+36;
+        g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+        using(var path=new GraphicsPath()){
+            path.AddEllipse(cx-210,cy-171,420,304);
+            using(var haze=new PathGradientBrush(path)){
+                haze.CenterColor=Color.FromArgb(recording?29:16,161,151,214);
+                haze.SurroundColors=new[]{Color.FromArgb(0,161,151,214)};
+                g.FillPath(haze,path);
+            }
+        }
+        if(recording && energy>.075)Art.Wave(g,cx,y-43,time,energy);
+        else Art.Mark(g,cx,y-43,empty?38:26);
+        var saved=g.Save();
+        g.SetClip(new Rectangle(cx-width/2,y,width,visible+2),CombineMode.Intersect);
+        using(var ink=new SolidBrush(Art.C(empty?0xc4c3ce:0xf3f3f6)))
+            g.DrawString(caption,font,ink,new RectangleF(cx-width/2,y-offset,width,height+6),format);
+        g.Restore(saved);
     }
-    protected override void OnMouseWheel(MouseEventArgs e){
-        offset=Math.Max(0,Math.Min(limit,offset-Math.Sign(e.Delta)*Font.Height*3));
-        Invalidate();
-    }
-    protected override void OnPaint(PaintEventArgs e){
-        TextRenderer.DrawText(e.Graphics,Text.Length==0?"Your words appear here as you speak.":Text,Font,new Rectangle(0,-offset,Width,Height+limit+2),Text.Length==0?Art.C(0xaaaab1):ForeColor,Layout);
-    }
+    public void Dispose(){words.Dispose();prompt.Dispose();format.Dispose();}
 }

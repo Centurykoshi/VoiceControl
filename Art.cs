@@ -23,15 +23,10 @@ class Art {
         using(var font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
         using(var b=new SolidBrush(C(color)))g.DrawString(t,font,b,x,y,StringFormat.GenericTypographic);
     }
-    public static void Mark(Graphics g,int x,int y){
-        using(var pen=new Pen(C(0xf5f5f8),1.5f)){
-            pen.StartCap=pen.EndCap=LineCap.Round;
-            int[] lengths={2,5,8,4,6,2};
-            for(int i=0;i<6;i++){
-                float xx=x-8.75f+i*3.5f;
-                g.DrawLine(pen,xx,y-lengths[i],xx,y+lengths[i]);
-            }
-        }
+    // The executable, tray and canvas all use the supplied multi-resolution icon.
+    static readonly Icon logo=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+    public static void Mark(Graphics g,int x,int y,int size){
+        g.DrawIcon(logo,new Rectangle(x-size/2,y-size/2,size,size));
     }
     public static void Glass(Graphics g,int x,int y,int w,int h,int r,int edge){
         using(var path=Round(x,y,w,h,r))
@@ -42,13 +37,13 @@ class Art {
             g.DrawLine(shine,x+r,y+1,x+w-r,y+1);
         }
     }
-    public static void Wave(Graphics g,double time,double power){
-        using(var pen=new Pen(C(0xeaeaec),2f)){
+    public static void Wave(Graphics g,int cx,int cy,double time,double power){
+        using(var pen=new Pen(C(0xeaeaec),1.6f)){
             pen.StartCap=pen.EndCap=LineCap.Round;
-            for(int i=0;i<18;i++){
-                double envelope=Math.Sin(Math.PI*i/17);
-                float h=(float)(1.6+envelope*(3+power*9)*(.42+.58*Math.Abs(Math.Sin(time*5+i*.89))));
-                g.DrawLine(pen,44+i*6,19-h,44+i*6,19+h);
+            for(int i=0;i<15;i++){
+                double envelope=Math.Sin(Math.PI*i/14);
+                float h=(float)(1+envelope*(1.2+power*5)*(.42+.58*Math.Abs(Math.Sin(time*5+i*.89))));
+                g.DrawLine(pen,cx+(i-7)*4,cy-h,cx+(i-7)*4,cy+h);
             }
         }
     }
@@ -137,8 +132,8 @@ class Indicator:Form {
     readonly Timer drift=new Timer{Interval=20};
     public Indicator(){
         FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;
-        Size=new Size(160,38);StartPosition=FormStartPosition.Manual;
-        using(var p=Art.Round(0,0,160,38,19))Region=new Region(p);
+        Size=new Size(100,28);StartPosition=FormStartPosition.Manual;
+        using(var p=Art.Round(0,0,100,28,14))Region=new Region(p);
         drift.Tick+=(s,e)=>{
             phase+=.02;energy+=(level/5400.0>energy?.38:.065)*(Math.Min(1,level/5400.0)-energy);
             Opacity=Math.Max(0,Math.Min(.94,Opacity+(leaving?-.12:.11)));
@@ -155,11 +150,11 @@ class Indicator:Form {
     public static void Draw(Graphics g,string label,double time,double power){
         g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(Art.C(Art.Space));
-        Art.Glass(g,1,1,157,35,17,0x525258);
-        using(var pen=new Pen(Art.C(0x77777f)))g.DrawEllipse(pen,10,7,24,24);
-        Art.Mark(g,22,19);
-        if(label=="Listening" && power>.075)Art.Wave(g,time,power);
-        else Art.Txt(g,label=="Checking field…"?"Listening":label,51,10,13,0xd9d9df);
+        Art.Glass(g,1,1,97,25,12,0x48484d);
+        if(label=="Listening" && power>.075)Art.Wave(g,50,14,time,power);
+        else using(var font=new Font("Segoe UI",12,GraphicsUnit.Pixel))
+            TextRenderer.DrawText(g,label=="Checking field…"?"Listening":label,font,new Rectangle(0,0,100,27),
+                Art.C(0xe3e3e8),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
     }
     protected override void OnPaint(PaintEventArgs e){Draw(e.Graphics,state,phase,energy);}
 }

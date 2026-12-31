@@ -1,10 +1,12 @@
 # Voice Control
 
-Hold a shortcut and speak. With Voice Control focused, your words appear in the **Try dictation** area. In another app, they go into its focused text field. A 160 × 38 pixel glass indicator appears in the center of the active screen. It shows Listening in quiet moments and a waveform when you speak.
+Hold a shortcut and speak. With Voice Control focused, your words appear in the center of the right side of the canvas. In another app, they go into its focused text field. When dictating in another app, a 100 × 28 pixel glass indicator appears in the center of the active screen. It shows Listening in quiet moments and a waveform when you speak.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.6.2 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.6.3 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
+
+![Live dictation preview](docs/dictation.png)
 
 ![Listening](docs/listening.png) ![Speaking](docs/indicator.png)
 
@@ -12,7 +14,7 @@ Hold a shortcut and speak. With Voice Control focused, your words appear in the 
 
 1. Quit any earlier copy of Voice Control or Murmur from the system tray.
 2. Run `VoiceControl.exe`. If you already have a saved key, click the tray icon to open settings. Otherwise, paste your Gemini API key. Hold the eye icon to check it.
-3. Click **Try dictation** and hold **Caps Lock** while you speak. Release to finish. You can test your key and keyboard shortcut here before saving. Right-click the transcript to copy or clear it.
+3. With Voice Control in focus, hold **Caps Lock** while you speak. Release to finish. You can test your key and keyboard shortcut here before saving. Scroll over long transcripts to review earlier lines. Right-click the transcript to copy or clear it.
 4. Choose **Save & hide** to apply your settings. Click an editable field in another app and hold your shortcut. Wait for the indicator to disappear before starting again.
 5. Click the waveform tray icon to reopen settings. Right-click it to quit.
 

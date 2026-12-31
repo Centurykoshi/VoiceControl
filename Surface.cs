@@ -5,15 +5,17 @@ using System.Windows.Forms;
 
 sealed class Surface : Panel {
     public bool focused,ready;
+    public readonly Transcript page=new Transcript();
+    public Rectangle Canvas {get{return new Rectangle(448,46,Width-448,Height-46);}}
     public string shortcut="Caps Lock";
     readonly Bitmap paper;
-    readonly PointF[] stars=new PointF[150];
+    readonly PointF[] stars=new PointF[345];
     readonly Timer timer=new Timer{Interval=32};
     PointF pointer=new PointF(-200,-200);
     readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
 
     public Surface(){
-        Size=new Size(448,684);
+        Size=new Size(Math.Max(800,Math.Min(1100,Screen.PrimaryScreen.WorkingArea.Width-36)),684);
         DoubleBuffered=true;
         BackColor=Art.C(Art.Space);
         paper=new Bitmap(Width,Height);
@@ -22,6 +24,10 @@ sealed class Surface : Panel {
             g.Clear(BackColor);
             using(var wash=new LinearGradientBrush(ClientRectangle,Art.C(0x19191d),Art.C(0x0e0e11),78f))
                 g.FillRectangle(wash,ClientRectangle);
+            using(var left=new SolidBrush(Color.FromArgb(90,26,26,30)))
+                g.FillRectangle(left,0,46,448,Height-46);
+            var clip=g.Save();
+            g.SetClip(new Rectangle(0,46,448,Height-46));
             // A narrow band of reflected light along the curved silver threads.
             for(int i=0;i<34;i++){
                 float x=-180+i*23;
@@ -31,42 +37,46 @@ sealed class Surface : Panel {
             }
             using(var fade=new LinearGradientBrush(new Rectangle(0,42,448,648),Color.FromArgb(5,14,14,17),Color.FromArgb(230,14,14,17),90f))
                 g.FillRectangle(fade,0,46,448,638);
-            using(var bar=new SolidBrush(Art.C(0x151518)))g.FillRectangle(bar,0,0,448,46);
-            using(var pen=new Pen(Art.C(0x303034))){
-                g.DrawLine(pen,0,46,448,46);
-                foreach(int y in new[]{222,338,403})g.DrawLine(pen,25,y,422,y);
+            g.Restore(clip);
+            using(var reflection=new Pen(Color.FromArgb(12,205,203,229),.8f)){
+                for(int i=0;i<17;i++){
+                    g.DrawBezier(reflection,449,495+i*10,680,775+i*4,Width-110,535+i*11,Width+35,310+i*15);
+                    g.DrawBezier(reflection,449,166+i*9,610,12+i*4,Width-230,97+i*4,Width-150+i*14,45);
+                }
             }
-            Art.Box(g,20,10,26,26,6,0x0d0d10,0x070709,0x1e1e21);
-            Art.Mark(g,33,23);
+            using(var bar=new SolidBrush(Art.C(0x151518)))g.FillRectangle(bar,0,0,Width,46);
+            using(var pen=new Pen(Art.C(0x303034))){
+                g.DrawLine(pen,0,46,Width,46);
+                g.DrawLine(pen,448,46,448,Height);
+                foreach(int y in new[]{254,348,442,536})g.DrawLine(pen,25,y,422,y);
+            }
+            Art.Mark(g,33,23,22);
             Art.Txt(g,"Voice Control",55,14,13,0xe8e8eb,true);
-            Art.Txt(g,"Voice Control",25,65,27,0xf4f4f6,true);
-            Art.Txt(g,"Hold a key to dictate into any text field.",25,102,13,0xb1b1b6);
-            Art.Txt(g,"Gemini API key",25,138,14,0xf1f1f4,true);
-            Art.Txt(g,"Hold shortcut",25,234,14,0xf1f1f4,true);
-            Art.Txt(g,"Hold to speak · release to finish",25,254,12,0xaaaab0);
-            Art.Txt(g,"Secondary shortcut",25,286,14,0xf1f1f4,true);
-            Art.Txt(g,"Optional push-to-talk key",25,306,12,0xaaaab0);
-            Art.Txt(g,"Live typing",25,350,14,0xf1f1f4,true);
-            Art.Txt(g,"Show words as you speak",25,370,12,0xaaaab0);
-            Art.Txt(g,"Try dictation",25,416,14,0xf1f1f4,true);
-            Art.Box(g,25,444,397,87,7,0x18181b,0x151518,0x676571);
-            Art.Txt(g,"Click here, hold your shortcut, then speak.",25,538,12,0xaaaab0);
-            using(var ring=new Pen(Art.C(0xa5a5aa)))g.DrawEllipse(ring,25,583,12,12);
-            Art.Txt(g,"i",30,581,11,0xc4c4ca,true);
-            using(var edge=Art.Round(0,0,447,683,14))
+            Art.Txt(g,"Voice settings",25,79,27,0xf4f4f6,true);
+            Art.Txt(g,"Hold a key to dictate into any text field.",25,117,13,0xb1b1b6);
+            Art.Txt(g,"Gemini API key",25,162,14,0xf1f1f4,true);
+            Art.Txt(g,"Hold shortcut",25,281,14,0xf1f1f4,true);
+            Art.Txt(g,"Hold to speak · release to finish",25,302,12,0xaaaab0);
+            Art.Txt(g,"Secondary shortcut",25,375,14,0xf1f1f4,true);
+            Art.Txt(g,"Optional push-to-talk key",25,396,12,0xaaaab0);
+            Art.Txt(g,"Live typing",25,469,14,0xf1f1f4,true);
+            Art.Txt(g,"Show words as you speak",25,490,12,0xaaaab0);
+            using(var ring=new Pen(Art.C(0xa5a5aa)))g.DrawEllipse(ring,25,572,12,12);
+            Art.Txt(g,"i",30,570,11,0xc4c4ca,true);
+            using(var edge=Art.Round(0,0,Width-1,Height-1,14))
             using(var rim=new LinearGradientBrush(ClientRectangle,Art.C(0x48484d),Art.C(0x29292d),63f))
             using(var pen=new Pen(rim))g.DrawPath(pen,edge);
         }
         var rand=new Random(124);
         for(int i=0;i<stars.Length;i++)
-            stars[i]=new PointF(5+rand.Next(438),50+rand.Next(617));
+            stars[i]=new PointF(5+rand.Next(Width-10),50+rand.Next(617));
         timer.Tick+=(s,e)=>{
             if(FindForm()!=null && FindForm().WindowState==FormWindowState.Minimized)return;
             Point p=PointToClient(Cursor.Position);
             if(!ClientRectangle.Contains(p))p=new Point(-200,-200);
             if(p.X<0 || pointer.X<0)pointer=p;
             else pointer=new PointF(pointer.X+(p.X-pointer.X)*.38f,pointer.Y+(p.Y-pointer.Y)*.38f);
-            Invalidate(new Rectangle(2,48,444,628));
+            Invalidate(new Rectangle(2,48,Width-4,Height-50));
         };
         VisibleChanged+=(s,e)=>RefreshMotion();
         HandleCreated+=(s,e)=>RefreshMotion();
@@ -84,7 +94,7 @@ sealed class Surface : Panel {
                 double near=Math.Max(0,1-Math.Sqrt(dx*dx+dy*dy)/96);
                 float x=s.X+(float)(dx*near*.55+1.7*Math.Sin(i+time*.41));
                 float y=s.Y+(float)(dy*near*.55+2.8*Math.Cos(i*4+time*.32));
-                if(x<5 || x>443 || y<50 || y>675)continue;
+                if(x<5 || x>Width-5 || y<50 || y>675)continue;
                 float r=(float)(.52+.14*(i%4)+near*.7);
                 int light=(int)(52+24*Math.Cos(time*1.2+i*5)+near*113+(i%11==0?53:0));
                 if(near>.15 || i%11==0){
@@ -114,16 +124,14 @@ sealed class Surface : Panel {
             }
         }
         DrawStars(g,pointer,clock.Elapsed.TotalSeconds);
-        Art.Glass(g,312,73,110,28,6,0x36363c);
-        using(var dot=new SolidBrush(Art.C(0xc1b9ea)))g.FillEllipse(dot,321,84,6,6);
-        Art.Txt(g,ready?"Key saved":"Key required",334,78,12,0xcacacf);
-        Art.Box(g,25,163,397,43,7,0x161619,0x161619,focused?0x8a849e:0x414146);
-        Art.Glass(g,353,414,69,21,4,0x414146);
-        using(var font=new Font("Segoe UI",11,GraphicsUnit.Pixel))
-            TextRenderer.DrawText(g,shortcut,font,new Rectangle(353,414,69,21),Art.C(0xd2d2d8),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+        Art.Glass(g,312,87,110,28,6,0x36363c);
+        using(var dot=new SolidBrush(Art.C(0xc1b9ea)))g.FillEllipse(dot,321,98,6,6);
+        Art.Txt(g,ready?"Key saved":"Key required",334,92,12,0xcacacf);
+        Art.Box(g,25,189,397,43,7,0x161619,0x161619,focused?0x8a849e:0x414146);
+        page.Draw(g,Canvas,shortcut,clock.Elapsed.TotalSeconds);
     }
     protected override void Dispose(bool disposing){
-        if(disposing){timer.Dispose();paper.Dispose();}
+        if(disposing){timer.Dispose();paper.Dispose();page.Dispose();}
         base.Dispose(disposing);
     }
 }
