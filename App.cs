@@ -358,15 +358,15 @@ partial class VoiceControl:Form {
                     return true;
                 })};
                 sim.EndInput();
-                if(sim.Receive(new FakeStream(),System.Threading.CancellationToken.None).Result!="Hello world!")return 7;
+                if(sim.Receive(new FakeStream(), new System.Threading.CancellationTokenSource(4000).Token).Result!="Hello world!")return 7;
                 sim.FlushEdits().Wait();
                 if(count<1 || count>4 || field!="Hello world!" || !sim.Writer.Update("Hello world!"))return 8;
                 if(!sim.Writer.Update("Hello world! Again.") || field!="Hello world! Again.")return 9;
                 sim.Writer.Pause();if(sim.Writer.Update("Test"))return 10;
                 var paused=new Speech();
-                if(paused.Receive(new FakeStream{pause=true,resume=paused.EndInput},System.Threading.CancellationToken.None).Result!="Hello world!")return 27;
+                if(paused.Receive(new FakeStream{pause=true,resume=paused.EndInput}, new System.Threading.CancellationTokenSource(4000).Token).Result!="Hello world!")return 27;
                 var standalone=new Speech();standalone.EndInput();
-                if(standalone.Receive(new FakeStream(),System.Threading.CancellationToken.None).Result!="Hello world!" || standalone.Transcript!="Hello world!")return 17;
+                if(standalone.Receive(new FakeStream(), new System.Threading.CancellationTokenSource(4000).Token).Result!="Hello world!" || standalone.Transcript!="Hello world!")return 17;
                 var b=Speech.Wave(new byte[32000]);
                 if(b.Length!=32044 || BitConverter.ToInt32(b,24)!=16000 || BitConverter.ToInt32(b,40)!=32000)return 2;
                 if(Target.SingleLine("a\nb")||!Target.SingleLine("नमस्ते 🌎")||Target.SingleLine("\t"))return 3;

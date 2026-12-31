@@ -121,7 +121,7 @@ class Speech {
         byte[] b=new byte[4096];
         using(var s=new MemoryStream()){
             while(true){
-                var r=await ws.ReceiveAsync(new ArraySegment<byte>(b),ct);
+                var r=await ws.ReceiveAsync(new ArraySegment<byte>(b),ct).ConfigureAwait(false);
                 if(r.MessageType==WebSocketMessageType.Close || s.Length>262144)throw new WebSocketException();
                 s.Write(b,0,r.Count);
                 if(r.EndOfMessage)break;
