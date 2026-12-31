@@ -126,39 +126,6 @@ class Soft:Button{
         }
     }
 }
-class Indicator:Form {
-    public int level;public string state="Listening";
-    double energy,phase,lift,velocity;int baseline;bool leaving;
-    readonly Timer drift=new Timer{Interval=20};
-    public Indicator(){
-        FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;
-        Size=new Size(100,28);StartPosition=FormStartPosition.Manual;
-        using(var p=Art.Round(0,0,100,28,14))Region=new Region(p);
-        drift.Tick+=(s,e)=>{
-            phase+=.02;energy+=(level/5400.0>energy?.38:.065)*(Math.Min(1,level/5400.0)-energy);
-            Opacity=Math.Max(0,Math.Min(.94,Opacity+(leaving?-.12:.11)));
-            velocity=(velocity+((leaving?10:0)-lift)*.19)*.67;lift+=velocity;
-            Top=baseline+(int)Math.Round(lift);
-            if(leaving && Opacity<=0){drift.Stop();Hide();}Invalidate();
-        };
-    }
-    public void Rise(Rectangle a){baseline=a.Top+(a.Height-Height)/2;Location=new Point(a.Left+(a.Width-Width)/2,baseline+13);phase=energy=0;level=0;lift=13;velocity=0;Opacity=0;leaving=false;Show();drift.Start();}
-    public void Fade(){if(Visible)leaving=true;}
-    protected override void Dispose(bool d){if(d)drift.Dispose();base.Dispose(d);}
-    protected override bool ShowWithoutActivation{get{return true;}}
-    protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=0x080000A0;return cp;}}
-    public static void Draw(Graphics g,string label,double time,double power){
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        g.Clear(Art.C(Art.Space));
-        Art.Glass(g,1,1,97,25,12,0x48484d);
-        if(label=="Listening" && power>.075)Art.Wave(g,50,14,time,power);
-        else using(var font=new Font("Segoe UI",12,GraphicsUnit.Pixel))
-            TextRenderer.DrawText(g,label=="Checking field…"?"Listening":label,font,new Rectangle(0,0,100,27),
-                Art.C(0xe3e3e8),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
-    }
-    protected override void OnPaint(PaintEventArgs e){Draw(e.Graphics,state,phase,energy);}
-}
-
 class KeyField:TextBox {
     protected override void WndProc(ref Message m){
         base.WndProc(ref m);

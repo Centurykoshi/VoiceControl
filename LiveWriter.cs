@@ -6,6 +6,24 @@ class LiveWriter {
     readonly Func<string,string,bool> edit;
     string written="";
     bool paused;
+    string previous="";
+    public bool StabilizeDrafts;
+    // Line breaks must never become an Enter/submit key in a chat editor.
+    static string Inline(string text){
+        return System.Text.RegularExpressions.Regex.Replace(text,@"[\r\n\t\u2028\u2029]+"," ").Trim();
+    }
+    public bool Draft(string text){
+        if(!StabilizeDrafts)return Update(text);
+        if(paused)return false;
+        string next=Inline(text);
+        int end=0;
+        while(end<previous.Length && end<next.Length && previous[end]==next[end])end++;
+        previous=next;
+        // Commit only complete, repeated words. Keep the actively changing tail in memory.
+        while(end>0 && (end==next.Length || !Char.IsWhiteSpace(next[end])))end--;
+        if(end<=written.Length || !next.StartsWith(written,StringComparison.Ordinal))return true;
+        return Update(next.Substring(0,end));
+    }
     public LiveWriter(Func<string,string,bool> apply){edit=apply;}
     public static string Join(string confirmed,string draft){
         if(confirmed.Length==0 || draft.StartsWith(confirmed,StringComparison.OrdinalIgnoreCase))return draft;
@@ -13,7 +31,7 @@ class LiveWriter {
     }
     public void Pause(){paused=true;}
     public bool Update(string next){
-        next=next.Trim();
+        next=Inline(next);
         if(paused || next.Length==0)return false;
         if(written==next)return true;
         if(!Target.SingleLine(next)){paused=true;return false;}
@@ -28,3 +46,4 @@ class LiveWriter {
         written=next;return true;
     }
 }
+

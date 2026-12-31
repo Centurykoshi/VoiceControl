@@ -32,10 +32,14 @@ class BrowserProbe {
                     el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern),el.TryGetCurrentPattern(TextPattern.Pattern,out pattern),el.Current.FrameworkId);
                 var target=Target.Get(win);
                 if(target==null){Console.WriteLine("Browser probe: target rejected");return 2;}
-                var w=new LiveWriter((old,text)=>target.Insert(old,text,CancellationToken.None));
-                if(!w.Update("Hello"))return 3;
+                var w=new LiveWriter((old,text)=>target.Insert(old,text,CancellationToken.None)){StabilizeDrafts=target.Browser};
+                if(!w.Draft("Hello"))return 3;
                 Thread.Sleep(300);
-                if(!w.Update("Hello word"))return 4;
+                if(!w.Draft("Hello word"))return 4;
+                Thread.Sleep(180);title.Clear();GetWindowText(win,title,512);
+                if(!title.ToString().StartsWith(token+" Hello") || title.ToString().Contains("word"))return 7;
+                Console.WriteLine("Browser probe passed: one stable word appeared while speaking");
+                if(!w.Draft("Hello world"))return 8;
                 if(!w.Update("Hello world!")){
                     Console.WriteLine("Browser probe: immediate draft revision was rejected");return 6;
                 }

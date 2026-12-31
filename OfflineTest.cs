@@ -29,3 +29,50 @@ class FakeStream : WebSocket {
     public override Task CloseOutputAsync(WebSocketCloseStatus s,string d,CancellationToken ct){throw new InvalidOperationException();}
     public override Task SendAsync(ArraySegment<byte> a,WebSocketMessageType t,bool end,CancellationToken ct){throw new InvalidOperationException();}
 }
+
+
+static class Checks {
+    public static bool Drafts(){
+        string field="";
+        var w=new LiveWriter((old,text)=>{
+            if(old!="" || !Target.SingleLine(text))return false;
+            field+=text;return true;
+        }){StabilizeDrafts=true};
+        if(!w.Draft("Hello") || !w.Draft("Hello word") || field!="Hello")return false;
+        if(!w.Draft("Hello world") || field!="Hello")return false;
+        if(!w.Update("Hello world!\r\nNext line") || field!="Hello world! Next line")return false;
+        w.Pause();
+        return !w.Update("Wrong window");
+    }
+    public static bool Audio(){
+        var volume=new VoiceLevel();
+        byte[] silence=new byte[1280];
+        if(volume.Process(silence)!=0 || Speech.Meter(0)!=0)return false;
+        for(int i=0;i<20;i++){
+            var sample=BitConverter.GetBytes((short)-380);
+            if(volume.Process(sample)!=380 || BitConverter.ToInt16(sample,0)>=-380)return false;
+        }
+        byte[] loud={0,128,255,127};
+        if(volume.Process(loud)!=32768 || BitConverter.ToInt16(loud,0)!=short.MinValue || BitConverter.ToInt16(loud,2)!=short.MaxValue)return false;
+        return Speech.Meter(380)>.075 && Speech.Meter(32768)==1;
+    }
+    public static bool Overlays(){
+        var left=new System.Drawing.Rectangle(-1920,40,1920,1040);
+        if(Indicator.BottomCenter(left)!=new System.Drawing.Point(-1010,1030))return false;
+        if(Notice.VisibilityAt(0)!=0 || Notice.VisibilityAt(400)!=1 || Notice.VisibilityAt(3750)!=0)return false;
+        using(var image=new System.Drawing.Bitmap(100,28))using(var g=System.Drawing.Graphics.FromImage(image)){
+            Indicator.Draw(g,"Listening",.6,.8);
+            if(image.GetPixel(0,0).A!=0 || image.GetPixel(50,14).A<225)return false;
+            bool blended=false;
+            for(int i=0;i<12;i++)for(int j=0;j<12;j++){
+                int a=image.GetPixel(i,j).A;
+                if(a>0 && a<160)blended=true;
+            }
+            if(!blended)return false;
+        }
+        using(var badge=new Indicator())using(var note=new Notice()){
+            var offscreen=new System.Drawing.Point(-11000,-11000);
+            return badge.Present(offscreen,0) && note.Present(offscreen,0);
+        }
+    }
+}

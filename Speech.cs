@@ -63,7 +63,33 @@ class Mic : IDisposable {
     }
 }
 
+// Smooth, bounded gain for quiet microphones. Never change the system input volume.
+sealed class VoiceLevel {
+    double gain=1;
+    public int Highest;
+    public int Process(byte[] frame){
+        int peak=0;
+        for(int i=0;i+1<frame.Length;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(frame,i)));
+        Highest=Math.Max(Highest,peak);
+        double target=peak<90?1:Math.Min(4,6500.0/peak);
+        gain=Math.Max(1,gain+(Math.Max(1,target)-gain)*(target<gain?.62:.24));
+        double safe=peak==0?1:Math.Max(1,Math.Min(gain,30000.0/peak));
+        if(safe>1){
+            for(int i=0;i+1<frame.Length;i+=2){
+                int sample=(int)Math.Round(BitConverter.ToInt16(frame,i)*safe);
+                frame[i]=(byte)sample;frame[i+1]=(byte)(sample>>8);
+            }
+        }
+        return peak;
+    }
+}
+
 class Speech {
+    readonly VoiceLevel volume=new VoiceLevel();
+    public static double Meter(int peak){
+        return Math.Sqrt(Math.Max(0,Math.Min(1,(peak-85)/4000.0)));
+    }
+    public bool Quiet {get{return volume.Highest<90;}}
     public readonly ManualResetEvent Stop=new ManualResetEvent(false);
     public readonly CancellationTokenSource Cancel=new CancellationTokenSource();
     readonly BlockingCollection<byte[]> queue=new BlockingCollection<byte[]>();
@@ -76,9 +102,7 @@ class Speech {
         return Task.Run(delegate{
             try{
                 using(var m=new Mic())m.Record(Stop,delegate(byte[] frame){
-                    int peak=0;
-                    for(int i=0;i+1<frame.Length;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(frame,i)));
-                    Peak=peak;
+                    Peak=volume.Process(frame);
                     pcm.Write(frame,0,frame.Length); queue.Add(frame);
                     if(pcm.Length>=32000*120)Stop.Set();
                 });
@@ -112,7 +136,7 @@ class Speech {
         Transcript=text;
         if(Writer==null)return;
         if(Touched)Writer.Pause();
-        Writing=Writer.Update(text);
+        Writing=Writer.Draft(text);
     }
     internal async Task<string> Receive(WebSocket ws,CancellationToken ct){
         string result="";
@@ -151,7 +175,10 @@ class Speech {
                     time.CancelAfter(5000);
                     await Send(ws,@"{""realtimeInput"":{""audio"":{""mimeType"":""audio/pcm;rate=16000"",""data"":"""+Convert.ToBase64String(frame)+@"""}}}",ct);
                 }
-                time.CancelAfter(3000); ending=true;
+                // Finish short utterances without extending actual microphone capture.
+                time.CancelAfter(5500);
+                await Send(ws,@"{""realtimeInput"":{""audio"":{""mimeType"":""audio/pcm;rate=16000"",""data"":"""+Convert.ToBase64String(new byte[7680])+@"""}}}",ct);
+                ending=true;
                 await Send(ws,@"{""realtimeInput"":{""audioStreamEnd"":true}}",ct);
                 return await read;
             }catch(Exception e){sendError=e;time.Cancel();ws.Abort();}
@@ -187,7 +214,8 @@ class Speech {
         if(live)try{text=await Live(key);}catch(Exception){Fallback=true;}
         await capture;
         Cancel.Token.ThrowIfCancellationRequested();
-        if(pcm.Length<1600)return "";
+        if(pcm.Length==0)throw new IOException("No audio frames arrived. Check the Windows default microphone.");
+        if(pcm.Length<1600 || volume.Highest==0)return "";
         if(String.IsNullOrWhiteSpace(text))text=await Flash(key);
         return text=="[SILENCE]"?"":text;
     }

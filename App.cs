@@ -22,6 +22,17 @@ class Target {
     }
     IntPtr window;
     int[] id;
+    public bool Browser;
+    static bool IsBrowser(int pid,string framework){
+        if(framework=="Chrome" || framework=="Mozilla")return true;
+        try{
+            using(var process=Process.GetProcessById(pid))
+                switch(process.ProcessName.ToLowerInvariant()){
+                    case "chrome":case "msedge":case "brave":case "firefox":case "chatgpt":case "msedgewebview2":return true;
+                }
+        }catch{}
+        return false;
+    }
     public static Target Get(IntPtr win){
         try {
             if(win==IntPtr.Zero || win!=GetForegroundWindow())return null;
@@ -36,7 +47,7 @@ class Target {
                 if(sel.Length!=1 || !Object.Equals(sel[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute),false))return null;
             }else return null;
             if(a.ControlType!=ControlType.Edit && a.ControlType!=ControlType.Document && a.ControlType!=ControlType.ComboBox)return null;
-            return new Target{window=win,id=el.GetRuntimeId()};
+            return new Target{window=win,id=el.GetRuntimeId(),Browser=IsBrowser(a.ProcessId,a.FrameworkId)};
         } catch{return null;}
     }
     public static bool SingleLine(string t){
@@ -55,18 +66,30 @@ class Target {
         if(old.Length>0){
             // Never guess the number of backspaces. Select only a verified draft suffix.
             try {
-                if(ct.IsCancellationRequested)return false;
-                var focus=AutomationElement.FocusedElement;
-                if(!focus.GetRuntimeId().SequenceEqual(id) || focus.Current.IsPassword)return false;
-                var pattern=(TextPattern)focus.GetCurrentPattern(TextPattern.Pattern);
-                var sel=pattern.GetSelection();
-                if(sel.Length!=1 || sel[0].GetText(1)!="")return false;
-                var range=sel[0].Clone();
-                range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,System.Windows.Automation.Text.TextUnit.Character,-old.Length);
-                if(range.GetText(-1)!=old || ct.IsCancellationRequested || window!=GetForegroundWindow())return false;
-                range.Select();
-                var check=pattern.GetSelection();
-                if(check.Length!=1 || check[0].GetText(-1)!=old)return false;
+                // Chromium may expose the previous caret briefly after SendInput.
+                // Only retry reads: never send a second insertion or select an unverified range.
+                bool verified=false;
+                for(int attempt=0;attempt<7;attempt++){
+                    if(attempt>0 && ct.WaitHandle.WaitOne(24))return false;
+                    if(ct.IsCancellationRequested || window!=GetForegroundWindow())return false;
+                    var focus=AutomationElement.FocusedElement;
+                    if(!focus.GetRuntimeId().SequenceEqual(id) || focus.Current.IsPassword)return false;
+                    var pattern=(TextPattern)focus.GetCurrentPattern(TextPattern.Pattern);
+                    var sel=pattern.GetSelection();
+                    if(sel.Length!=1 || sel[0].GetText(1)!="")return false;
+                    var range=sel[0].Clone();
+                    range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,System.Windows.Automation.Text.TextUnit.Character,-old.Length);
+                    if(range.GetText(-1)!=old)continue;
+                    if(ct.IsCancellationRequested || window!=GetForegroundWindow())return false;
+                    range.Select();
+                    for(int checkIndex=0;checkIndex<6;checkIndex++){
+                        var check=pattern.GetSelection();
+                        if(check.Length==1 && check[0].GetText(-1)==old){verified=true;break;}
+                        if(ct.WaitHandle.WaitOne(18))return false;
+                    }
+                    break;
+                }
+                if(!verified)return false;
                 now=Get(window);
                 if(now==null||!now.id.SequenceEqual(id))return false;
             }catch{return false;}
@@ -106,6 +129,8 @@ partial class VoiceControl:Form {
     Label status;
     NotifyIcon tray=new NotifyIcon();
     Indicator badge=new Indicator();
+    Notice notice=new Notice();
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int bytes);
     Timer timer=new Timer{Interval=40};
     string key="";
     int vk=20;
@@ -123,7 +148,12 @@ partial class VoiceControl:Form {
     public VoiceControl(bool test){
         Text="Voice Control";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10);ClientSize=sky.Size;Controls.Add(sky);
-        using(var p=Art.Round(0,0,sky.Width,sky.Height,14))Region=new Region(p);
+        HandleCreated+=(s,e)=>{
+            int round=2;
+            if(DwmSetWindowAttribute(Handle,33,ref round,4)!=0){
+                using(var p=Art.Round(0,0,sky.Width,sky.Height,14))Region=new Region(p);
+            }
+        };
         sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left && e.Y<46){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
         Btn("–",sky.Width-80,5,38,36,6,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
         Btn("×",sky.Width-42,5,38,36,4,HideSoft).AccessibleName="Hide window";
@@ -258,7 +288,7 @@ partial class VoiceControl:Form {
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
         if(!quitting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideSoft();return;}
-        Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();base.OnFormClosing(e);
+        Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();notice.Dispose();base.OnFormClosing(e);
     }
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
@@ -326,7 +356,7 @@ partial class VoiceControl:Form {
                 page.Text=current.Transcript;
             page.finishing=current.Stop.WaitOne(0);
             badge.level=page.finishing?0:current.Peak;
-            double power=Math.Min(1,badge.level/5400.0);
+            double power=Speech.Meter(badge.level);
             page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
             badge.state=current.Stop.WaitOne(0)?"Finishing…":current.Touched?"Paused":"Listening";
 
@@ -345,7 +375,11 @@ partial class VoiceControl:Form {
         current.Cancel.Cancel();current.Stop.Set();
         if(!started)StartProcessing();
     }
-    void Report(string t){status.Text=t;tray.ShowBalloonTip(2500,"Voice Control",t,ToolTipIcon.Info);}
+    void Report(string t){
+        if(quitting || IsDisposed)return;
+        status.Text=t;
+        if(!panelOnly)notice.Slide(t,recordingArea);
+    }
     async void StartProcessing(){
         started=true;var session=current;
         try{
@@ -361,18 +395,21 @@ partial class VoiceControl:Form {
             if(mirror){page.Text="";page.recording=true;page.energy=0;page.finishing=false;}
             if(!panelOnly){
                 var target=destination.Result;
-                session.Writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested && target.Insert(old,text,session.Cancel.Token));
+                session.Writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested && target.Insert(old,text,session.Cancel.Token)){StabilizeDrafts=target.Browser};
             }
             string result=await Task.Run(()=>session.Run(sessionKey,recording,sessionLive));
             if(session.Cancel.IsCancellationRequested)return;
-            if(String.IsNullOrWhiteSpace(result)){Report("No speech recognized.");return;}
+            if(String.IsNullOrWhiteSpace(result)){
+                Report(session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Hold the shortcut until you finish speaking.");
+                return;
+            }
             if(mirror){page.Text=result;mirror=false;}
             if(panelOnly)return;
             bool ok=await Task.Run(()=>!session.Cancel.IsCancellationRequested && session.Writer.Update(result));
             if(session.Cancel.IsCancellationRequested)return;
             if(!ok){page.Text=result;Report("Insertion paused. Right-click the transcript to copy it.");}
         }catch(OperationCanceledException){if(!session.Cancel.IsCancellationRequested)Report("Gemini timed out.");}
-        catch(IOException e){Report(e.Message);}
+        catch(IOException e){if(!session.Cancel.IsCancellationRequested)Report(e.Message);}
         catch{if(!session.Cancel.IsCancellationRequested)Report("Could not transcribe. Check the connection and Gemini key.");}
         finally{
             timer.Stop();page.recording=false;badge.Fade();session.Stop.Set();
@@ -385,6 +422,9 @@ partial class VoiceControl:Form {
         Application.EnableVisualStyles();
         if(args.Contains("--test")){
             try{
+                if(!Checks.Overlays())return 23;
+                if(!Checks.Audio())return 24;
+                if(!Checks.Drafts())return 25;
                 string field="";int count=0;
                 var sim=new Speech{ending=true,Writer=new LiveWriter((old,t)=>{
                     if(!field.EndsWith(old,StringComparison.Ordinal))return false;
@@ -450,13 +490,22 @@ partial class VoiceControl:Form {
                     f.page.recording=true;f.page.energy=.84;
                     f.page.Text="Words appear as I speak.";
                     f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("dictation.png");
+                    using(var note=new Bitmap(340,90))using(var g=Graphics.FromImage(note)){
+                        Notice.Draw(g,"Very low input. Check the default microphone and its level in Windows Sound settings.");
+                        note.Save("notice.png");
+                    }
                     using(var pill=new Bitmap(100,28))using(var g=Graphics.FromImage(pill)){Indicator.Draw(g,"Listening",.75,0);pill.Save("listening.png");Indicator.Draw(g,"Listening",.75,.93);pill.Save("indicator.png");}}}
                 return 0;
             }catch{return 6;}
         }
         bool first;
         using(var mutex=new System.Threading.Mutex(true,@"Local\MurmurDictationV1",out first)){
-            if(first)Application.Run(new VoiceControl(false));else MessageBox.Show("Voice Control is running. Click its tray icon to open settings.","Voice Control");
+            if(first)Application.Run(new VoiceControl(false));
+            else using(var hint=new Notice()){
+                hint.VisibleChanged+=(s,e)=>{if(!hint.Visible)Application.ExitThread();};
+                hint.Slide("Already running. Click the tray icon to open settings.",Screen.FromPoint(Cursor.Position).WorkingArea);
+                Application.Run();
+            }
         }
         return 0;
     }
