@@ -61,9 +61,11 @@ sealed class Surface : Panel {
         for(int i=0;i<stars.Length;i++)
             stars[i]=new PointF(5+rand.Next(438),50+rand.Next(617));
         timer.Tick+=(s,e)=>{
+            if(FindForm()!=null && FindForm().WindowState==FormWindowState.Minimized)return;
             Point p=PointToClient(Cursor.Position);
             if(!ClientRectangle.Contains(p))p=new Point(-200,-200);
-            pointer=p;
+            if(p.X<0 || pointer.X<0)pointer=p;
+            else pointer=new PointF(pointer.X+(p.X-pointer.X)*.38f,pointer.Y+(p.Y-pointer.Y)*.38f);
             Invalidate(new Rectangle(2,48,444,628));
         };
         VisibleChanged+=(s,e)=>RefreshMotion();
@@ -83,10 +85,10 @@ sealed class Surface : Panel {
                 float x=s.X+(float)(dx*near*.55+1.7*Math.Sin(i+time*.41));
                 float y=s.Y+(float)(dy*near*.55+2.8*Math.Cos(i*4+time*.32));
                 if(x<5 || x>443 || y<50 || y>675)continue;
-                float r=(float)(.45+.12*(i%4)+near*.7);
-                int light=(int)(35+20*Math.Cos(time*1.2+i*5)+near*113+(i%11==0?48:0));
+                float r=(float)(.52+.14*(i%4)+near*.7);
+                int light=(int)(52+24*Math.Cos(time*1.2+i*5)+near*113+(i%11==0?53:0));
                 if(near>.15 || i%11==0){
-                    b.Color=Color.FromArgb(light/9,208,203,255);
+                    b.Color=Color.FromArgb(light/7,208,203,255);
                     g.FillEllipse(b,x-3*r,y-3*r,6*r,6*r);
                 }
                 b.Color=Color.FromArgb(light,229,226,247);
@@ -101,6 +103,16 @@ sealed class Surface : Panel {
         var g=e.Graphics;
         g.SmoothingMode=SmoothingMode.AntiAlias;
         g.DrawImageUnscaled(paper,0,0);
+        if(pointer.X>=0){
+            using(var lens=new GraphicsPath()){
+                lens.AddEllipse(pointer.X-115,pointer.Y-90,230,180);
+                using(var glow=new PathGradientBrush(lens)){
+                    glow.CenterColor=Color.FromArgb(14,221,220,246);
+                    glow.SurroundColors=new[]{Color.FromArgb(0,221,220,246)};
+                    g.FillPath(glow,lens);
+                }
+            }
+        }
         DrawStars(g,pointer,clock.Elapsed.TotalSeconds);
         Art.Glass(g,312,73,110,28,6,0x36363c);
         using(var dot=new SolidBrush(Art.C(0xc1b9ea)))g.FillEllipse(dot,321,84,6,6);

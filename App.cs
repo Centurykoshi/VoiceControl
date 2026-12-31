@@ -124,7 +124,7 @@ partial class VoiceControl:Form {
         Text="Voice Control";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10);ClientSize=sky.Size;Controls.Add(sky);
         using(var p=Art.Round(0,0,448,684,14))Region=new Region(p);
-        sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
+        sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left && e.Y<46){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
         Btn("–",368,5,38,36,6,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
         Btn("×",406,5,38,36,4,HideSoft).AccessibleName="Hide window";
         secret.Location=new Point(38,174);secret.Width=338;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
@@ -180,6 +180,10 @@ partial class VoiceControl:Form {
         Btn("Quit",19,623,54,43,0,()=>{quitting=true;Close();});
         AcceptButton=Btn("Save & hide",296,623,129,42,1,Save);
         sky.Controls.Add(page);
+        sky.MouseClick+=(s,e)=>{
+            if(e.Button==MouseButtons.Left && new Rectangle(25,345,343,52).Contains(e.Location))
+                live.PerformClick();
+        };
         var pageMenu=new ContextMenuStrip{ShowImageMargin=false,BackColor=options.BackColor,ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
         pageMenu.Items.Add("Copy",null,(s,e)=>{
             try{if(page.Text.Length>0)Clipboard.SetText(page.Text);}
@@ -188,6 +192,11 @@ partial class VoiceControl:Form {
         pageMenu.Items.Add("Clear",null,(s,e)=>{if(current==null)page.Text="";});
         pageMenu.Opening+=(s,e)=>{e.Cancel=page.Text.Length==0;pageMenu.Items[1].Enabled=current==null;};
         page.ContextMenuStrip=pageMenu;
+        page.Click+=(s,e)=>{
+            if(!ValidKey(trialKey)){
+                status.Text="Paste your Gemini API key to try dictation.";secret.Focus();
+            }else status.Text="Hold "+sky.shortcut+" to dictate. Esc stops dictation.";
+        };
         animation.Tick+=(s,e)=>StepMotion();
         Disposed+=(s,e)=>animation.Dispose();
         if(test)return;
@@ -271,9 +280,12 @@ partial class VoiceControl:Form {
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             if(k==27 && current!=null && !up){Abort();return (IntPtr)1;}
-            if(current!=null && k!=vk && !up && k!=27)current.Touched=true;
+            if(current!=null && !panelOnly && k!=vk && !up && k!=27)current.Touched=true;
             bool local=Target.GetForegroundWindow()==Handle;
-            if(held?k==heldKey:k==(local?previewKey:vk) && (local?trialKey.Length>0:key.Length>0)){
+            if(local && !held && k==previewKey && trialKey.Length==0 && !up)
+                BeginInvoke((Action)(()=>status.Text="Paste your Gemini API key to try dictation."));
+            bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0:key.Length>0));
+            if(matches){
                 if(!up && !held && heldMouse==0 && current==null){
                     held=true;heldKey=k;var win=Target.GetForegroundWindow();clock.Restart();
                     BeginInvoke((Action)(()=>BeginSession(win)));
@@ -348,7 +360,7 @@ partial class VoiceControl:Form {
             string result=await Task.Run(()=>session.Run(sessionKey,recording,sessionLive));
             if(session.Cancel.IsCancellationRequested)return;
             if(String.IsNullOrWhiteSpace(result)){Report("No speech recognized.");return;}
-            if(mirror)page.Text=result;
+            if(mirror){page.Text=result;mirror=false;}
             if(panelOnly)return;
             bool ok=await Task.Run(()=>!session.Cancel.IsCancellationRequested && session.Writer.Update(result));
             if(session.Cancel.IsCancellationRequested)return;

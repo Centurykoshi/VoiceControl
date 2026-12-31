@@ -20,7 +20,7 @@ class Art {
     }
     public static void Txt(Graphics g,string t,float x,float y,int size,int color,bool bold=false){
         g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
-        using(var font=new Font(bold?"Segoe UI Semibold":"Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel))
+        using(var font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
         using(var b=new SolidBrush(C(color)))g.DrawString(t,font,b,x,y,StringFormat.GenericTypographic);
     }
     public static void Mark(Graphics g,int x,int y){
