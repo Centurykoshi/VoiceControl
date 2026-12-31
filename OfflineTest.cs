@@ -18,8 +18,9 @@ class FakeStream : WebSocket {
     public bool pause;
     public Action resume;
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer,CancellationToken ct){
+        if(events.Count==0)return Task.Delay(-1,ct).ContinueWith<WebSocketReceiveResult>(t=>{throw new OperationCanceledException();});
         string msg=events.Dequeue();
-        if(pause && events.Count==3)msg=msg.Replace("false","true");
+        if(pause && events.Count==3){resume();msg=msg.Replace("false","true");}
         if(pause && events.Count==0){resume();msg=msg.Replace("Hello world!","world!");}
         byte[] data=Encoding.UTF8.GetBytes(msg);
         Array.Copy(data,0,buffer.Array,buffer.Offset,data.Length);
@@ -38,6 +39,22 @@ class FakeStream : WebSocket {
 
 
 static class Checks {
+    public static bool SlowEditor(){
+        var started=new ManualResetEventSlim();
+        var go=new ManualResetEventSlim();
+        string field="";
+        var speech=new Speech{Writer=new LiveWriter((old,text)=>{
+            started.Set();
+            if(!go.Wait(2000))return false;
+            field+=text;return true;
+        })};
+        speech.Publish("One",CancellationToken.None);
+        if(!started.Wait(1500))return false;
+        speech.Publish("One too",CancellationToken.None);
+        speech.Publish("One two three",CancellationToken.None);
+        go.Set();
+        return speech.FlushEdits().Wait(2000) && field=="One two three";
+    }
     public static bool Drafts(){
         string field="";
         var w=new LiveWriter((old,text)=>{

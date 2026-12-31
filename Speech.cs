@@ -22,12 +22,12 @@ class Mic : IDisposable {
     [DllImport("winmm")] static extern int waveInClose(IntPtr h);
     IntPtr handle;
     readonly List<IntPtr> buffers=new List<IntPtr>();
-    const int Header=48, Size=1280;
+    const int Header=48, Size=640;
     static void Check(int r){if(r!=0)throw new IOException("Microphone unavailable. Check Windows microphone access.");}
     public void Record(ManualResetEvent stop, Action<byte[]> emit){
         Format f=new Format{code=1,channels=1,rate=16000,bytes=32000,align=2,bits=16};
         Check(waveInOpen(out handle,-1,ref f,IntPtr.Zero,IntPtr.Zero,0));
-        for(int i=0;i<16;i++){
+        for(int i=0;i<32;i++){
             IntPtr p=Marshal.AllocHGlobal(Header+Size);
             buffers.Add(p);
             Marshal.Copy(new byte[Header],0,p,Header);
@@ -72,7 +72,7 @@ sealed class VoiceLevel {
         for(int i=0;i+1<frame.Length;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(frame,i)));
         Highest=Math.Max(Highest,peak);
         double target=peak<90?1:Math.Min(4,6500.0/peak);
-        gain=Math.Max(1,gain+(Math.Max(1,target)-gain)*(target<gain?.62:.24));
+        gain=Math.Max(1,gain+(Math.Max(1,target)-gain)*(target<gain?.38:.13));
         double safe=peak==0?1:Math.Max(1,Math.Min(gain,30000.0/peak));
         if(safe>1){
             for(int i=0;i+1<frame.Length;i+=2){
@@ -101,6 +101,7 @@ class Speech {
     public async Task CaptureAfter(Task closed){
         try{await closed.ConfigureAwait(false);}catch{ /* previous owner reports its own error */ }
         if(!Stop.WaitOne(0))await Capture().ConfigureAwait(false);
+        else queue.CompleteAdding();
     }
     Task Capture(){
         return Task.Run(delegate{
@@ -130,36 +131,82 @@ class Speech {
             return msg;
         }
     }
-    internal volatile bool ending;
+    readonly TaskCompletionSource<bool> released=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal void EndInput(){released.TrySetResult(true);}
     public volatile LiveWriter Writer;
     public volatile string Transcript="";
-
     public volatile bool Touched;
+    readonly object gate=new object();
+    Task edits=Task.FromResult(true);
+    bool busy;
+    string latest;
+    // Windows accessibility calls may block. Keep receiving speech and retain
+    // only the newest pending snapshot while the editor applies an older one.
     public void Publish(string text,CancellationToken ct){
         if(ct.IsCancellationRequested || String.IsNullOrWhiteSpace(text))return;
         Transcript=text;
         if(Writer==null)return;
-        if(Touched)Writer.Pause();
-        Writing=Writer.Draft(text);
+        lock(gate){
+            latest=text;
+            if(busy)return;
+            busy=true;
+            edits=Task.Run(delegate{
+                while(true){
+                    string next;
+                    lock(gate){
+                        next=latest;latest=null;
+                        if(next==null || Cancel.IsCancellationRequested){busy=false;return;}
+                    }
+                    try{
+                        if(Touched)Writer.Pause();
+                        Writing=Writer.Draft(next);
+                    }catch{Writer.Pause();}
+                }
+            });
+        }
     }
+    internal Task FlushEdits(){lock(gate)return edits;}
     internal async Task<string> Receive(WebSocket ws,CancellationToken ct){
         string result="",completed="";
+        bool interim=false,completedTurn=false;
+        using(var drain=CancellationTokenSource.CreateLinkedTokenSource(ct))
         while(true){
-            var msg=await Read(ws,ct);
+            // A delayed turn boundary may refer to speech BEFORE a pause.
+            // Keep one outstanding read until the final transcript settles.
+            var read=Read(ws,drain.Token);
+            if(result.Length>0 && !interim){
+                if(!released.Task.IsCompleted)await Task.WhenAny(read,released.Task).ConfigureAwait(false);
+                if(released.Task.IsCompleted && !read.IsCompleted){
+                    int settle=completedTurn?480:950;
+                    if(await Task.WhenAny(read,Task.Delay(settle,ct)).ConfigureAwait(false)!=read){
+                        drain.Cancel();ws.Abort();
+                        try{await read.ConfigureAwait(false);}catch{}
+                        ct.ThrowIfCancellationRequested();
+                        return result.Trim();
+                    }
+                }
+            }
+            Dictionary<string,object> msg;
+            try{msg=await read.ConfigureAwait(false);}
+            catch(WebSocketException){
+                if(released.Task.IsCompleted && !interim && result.Length>0 && ws.State==WebSocketState.CloseReceived)return result.Trim();
+                throw;
+            }
             if(!msg.ContainsKey("serverContent"))continue;
             dynamic c=msg["serverContent"];
             if(c.ContainsKey("inputTranscription") && c["inputTranscription"].ContainsKey("text")){
                 string t=c["inputTranscription"]["text"];
                 if(!String.IsNullOrWhiteSpace(t)){
+                    interim=false;completedTurn=false;
                     result=LiveWriter.Join(completed,t.Trim());
                     Publish(result,ct);
                 }
             }else if(c.ContainsKey("interimInputTranscription") && c["interimInputTranscription"].ContainsKey("text")){
                 string t=c["interimInputTranscription"]["text"];
-                if(!String.IsNullOrWhiteSpace(t))Publish(LiveWriter.Join(result,t),ct);
+                if(!String.IsNullOrWhiteSpace(t)){interim=true;Publish(LiveWriter.Join(result,t),ct);}
             }
             if((c.ContainsKey("turnComplete") && c["turnComplete"]) || (c.ContainsKey("generationComplete") && c["generationComplete"])){
-                if(ending && result.Length>0)return result.Trim();
+                completedTurn=true;
                 // A model turn may end at a pause. Only ending the audio stream ends dictation.
                 completed=result;
             }
@@ -186,8 +233,8 @@ class Speech {
                 // Finish short utterances without extending actual microphone capture.
                 time.CancelAfter(5500);
                 await Send(ws,@"{""realtimeInput"":{""audio"":{""mimeType"":""audio/pcm;rate=16000"",""data"":"""+Convert.ToBase64String(new byte[7680])+@"""}}}",ct);
-                ending=true;
                 await Send(ws,@"{""realtimeInput"":{""audioStreamEnd"":true}}",ct);
+                EndInput();
                 return await read;
             }catch(Exception e){sendError=e;time.Cancel();ws.Abort();}
             try{await read;}catch{}
@@ -220,6 +267,7 @@ class Speech {
     public async Task<string> Run(string key,Task capture,bool live){
         string text=null;
         if(live)try{text=await Live(key);}catch(Exception){Fallback=true;}
+        await FlushEdits();
         await capture;
         Cancel.Token.ThrowIfCancellationRequested();
         if(pcm.Length==0)throw new IOException("No audio frames arrived. Check the Windows default microphone.");

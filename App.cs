@@ -347,22 +347,25 @@ partial class VoiceControl:Form {
         if(args.Contains("--test")){
             try{
                 if(!Checks.Overlays())return 23;
+                if(!Checks.SlowEditor())return 28;
                 if(!Checks.Audio())return 24;
                 if(!Checks.Drafts())return 25;
                 string field="";int count=0;
-                var sim=new Speech{ending=true,Writer=new LiveWriter((old,t)=>{
+                var sim=new Speech{Writer=new LiveWriter((old,t)=>{
                     if(!field.EndsWith(old,StringComparison.Ordinal))return false;
                     field=field.Substring(0,field.Length-old.Length)+t;count++;
-                    if(count==1 && field!="Hello")throw new Exception();
+                    
                     return true;
                 })};
+                sim.EndInput();
                 if(sim.Receive(new FakeStream(),System.Threading.CancellationToken.None).Result!="Hello world!")return 7;
-                if(count!=4 || field!="Hello world!" || !sim.Writer.Update("Hello world!") || count!=4)return 8;
+                sim.FlushEdits().Wait();
+                if(count<1 || count>4 || field!="Hello world!" || !sim.Writer.Update("Hello world!"))return 8;
                 if(!sim.Writer.Update("Hello world! Again.") || field!="Hello world! Again.")return 9;
                 sim.Writer.Pause();if(sim.Writer.Update("Test"))return 10;
                 var paused=new Speech();
-                if(paused.Receive(new FakeStream{pause=true,resume=()=>paused.ending=true},System.Threading.CancellationToken.None).Result!="Hello world!")return 27;
-                var standalone=new Speech{ending=true};
+                if(paused.Receive(new FakeStream{pause=true,resume=paused.EndInput},System.Threading.CancellationToken.None).Result!="Hello world!")return 27;
+                var standalone=new Speech();standalone.EndInput();
                 if(standalone.Receive(new FakeStream(),System.Threading.CancellationToken.None).Result!="Hello world!" || standalone.Transcript!="Hello world!")return 17;
                 var b=Speech.Wave(new byte[32000]);
                 if(b.Length!=32044 || BitConverter.ToInt32(b,24)!=16000 || BitConverter.ToInt32(b,40)!=32000)return 2;
@@ -379,7 +382,6 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(!f.CheckTransitions())return 13;
-                    if(!Devices.CheckAssets())return 28;
                     f.timer.Tick+=(s,e)=>f.TickSession();
                     if(!f.TestOverlap())return 26;
                     if(f.ClientSize.Width<800 || f.ClientSize.Height!=684 || f.sky.Canvas.Left!=448 || !f.live.enabledLive)return 19;

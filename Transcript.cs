@@ -10,12 +10,12 @@ sealed class Transcript : IDisposable {
     readonly StringFormat format=new StringFormat{Alignment=StringAlignment.Center};
     int offset,limit,measuredWidth;
     float height,visualY=float.NaN;
-    public readonly Devices devices=new Devices();
+    int secondary;
     readonly System.Diagnostics.Stopwatch reveal=new System.Diagnostics.Stopwatch();
     int changed;
     public bool preview;
     public void Preview(int mouse){
-        devices.mouse=mouse;
+        secondary=mouse;
         if(!recording)preview=true;
     }
     public void FinishAnimation(){reveal.Reset();visualY=float.NaN;}
@@ -42,7 +42,7 @@ sealed class Transcript : IDisposable {
         int width=bounds.Width-96;
         bool empty=value.Length==0;
         if(!recording && (empty || preview)){
-            devices.Draw(g,bounds,shortcut,time);
+            GlassWave.Draw(g,bounds,secondary==0?shortcut:"Mouse "+(secondary+3),time);
             return;
         }
         var font=empty?prompt:words;
@@ -92,5 +92,5 @@ sealed class Transcript : IDisposable {
         }
         g.Restore(saved);
     }
-    public void Dispose(){devices.Dispose();words.Dispose();prompt.Dispose();format.Dispose();}
+    public void Dispose(){words.Dispose();prompt.Dispose();format.Dispose();}
 }
