@@ -16,7 +16,7 @@ jobs:
       - name: Verify and publish the Windows binary
         run: |
           set -euo pipefail
-          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/VoiceControl.exe?ref=$GITHUB_SHA" > VoiceControl.exe
+          gh api "repos/$GH_REPO/contents/VoiceControl.exe?ref=$GITHUB_SHA" --jq '.content' | base64 --decode > VoiceControl.exe
           echo "a8911ff0b8c09b946d8df190413d3ca40cc05c41dd420704669c59204055922a  VoiceControl.exe" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           gh release create v0.5.2 VoiceControl.exe SHA256SUMS.txt --target "$GITHUB_SHA" --title "Voice Control v0.5.2" --notes "Fixes black backgrounds, clipped button labels and stale text in the animated settings window. Includes dark shortcut and tray menus. Download VoiceControl.exe for Windows x64. This portable build is unsigned. Quit the earlier version before running it. Existing settings carry over."
