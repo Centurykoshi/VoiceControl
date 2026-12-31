@@ -2,15 +2,21 @@
 
 A small, portable Windows dictation tool. Hold a shortcut, speak, then release. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.3/VoiceControl.exe)** · **v0.9.3** · 238,080 bytes (232.5 KiB) · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.3)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.4/VoiceControl.exe)** · **v0.9.4** · 242,688 bytes (237 KiB) · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.4)
 
-[Verified immutable build mirror](https://github.com/Centurykoshi/VoiceControl/raw/68249d37e3fc3548e37b79727a7b5eabacba03ef/VoiceControl.exe)
+[Verified immutable build mirror](https://github.com/Centurykoshi/VoiceControl/raw/ddeb6c1253420ed6ec3b17404e24264517b3dcc5/VoiceControl.exe)
 
 Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
 ![Voice Control settings](docs/voice-control.png)
 
-## What's new in v0.9.3
+## What's new in v0.9.4
+
+- **Live typing after pauses.** Keep holding the shortcut while you take a breath. Confirmed phrases can appear immediately, and a correction to earlier punctuation or wording no longer blocks every later draft.
+- **Transcript controls.** Check elapsed time, scroll long passages, and copy the visible transcript. Clear becomes available when recording finishes.
+- **Recording status.** Listening means the app is waiting for words. Live typing means it has received live text. On release means the app expects to finish typing after you let go, including when streaming is unavailable. Recording means live insertion has been interrupted. Keep the same field focused and check the tray recovery option if needed.
+
+### Launch at sign-in
 
 **Launch with Windows** starts Voice Control quietly in the system tray when you sign in. It's off by default.
 
@@ -47,7 +53,7 @@ If you move or rename the executable, switch startup off before moving it and ba
 1. Quit any earlier copy of Voice Control or Murmur from the system tray before running this version.
 2. Download and run `VoiceControl.exe`. It is portable and unsigned; a Windows SmartScreen warning is possible. Verify the checksum below before using it.
 3. Open settings from the tray waveform icon, enter your Gemini API key, and select your preferred hold shortcut. Hold the eye icon only if you need to check the key.
-4. Click the app's dictation canvas, hold the shortcut, speak, and release. You can scroll through the transcript or right-click it to copy or clear.
+4. Click the app's dictation canvas, hold the shortcut, speak, and release. Scroll through longer passages. Use **Copy** during or after dictation, or **Clear** once it finishes.
 5. Choose **Save & hide** to apply settings. Click an editable field in another application and use the same shortcut.
 6. Click the waveform tray icon to reopen settings, or right-click it to quit.
 
@@ -61,7 +67,7 @@ Tap Caps Lock briefly to toggle capitalization. Assigning an F-key or mouse side
 
 Voice Control captures the default Windows microphone and uses Gemini Transcribe Live 1 for live recognition. It can use Gemini 3.1 Flash-Lite after release when live typing is disabled, or as a fallback if regular cloud streaming fails.
 
-Windows UI Automation identifies editable controls. For regular live editors, Voice Control waits until words repeat across successive recognition updates before committing them, so live typing can trail speech by a word or two. Releasing the shortcut flushes the final text. It verifies a previously inserted draft before replacing it rather than guessing backspaces; line breaks become spaces to avoid accidentally submitting a message. A new hold within 1.8 seconds of completing a phrase can continue the canvas transcript or add spacing in the same external field.
+Windows UI Automation identifies editable controls. In regular live editors, confirmed phrases can appear immediately. Interim words must be stable across updates, so they may trail speech. Releasing the shortcut applies any remaining changes. An unchanged final transcript requires no additional typing. It verifies a previously inserted draft before replacing it rather than guessing backspaces; line breaks become spaces to avoid accidentally submitting a message. A new hold within 1.8 seconds of completing a phrase can continue the canvas transcript or add spacing in the same external field.
 
 If Voice Control is open while external dictation starts, the panel can mirror the ordinary transcript. If hidden, successful external dictation leaves the panel unchanged. If editing starts manually, focus changes, or a correction cannot be verified, insertion may pause. Some editors and elevated windows can reject simulated typing. Use **Review last missed dictation** in the tray menu to recover ordinary text. For a single insertion on release, turn off live typing.
 
@@ -112,11 +118,11 @@ $test.ExitCode
 
 The build uses the Windows .NET Framework C# compiler and system libraries. It verifies the executable's icon and enforces an 8 MB executable-size limit. The optional installed System.Speech component is loaded only for the local masked-field path.
 
-The [v0.9.3 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53005466127) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. Tests cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
+The [v0.9.4 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53007866353) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
 
 ## Verify the download
 
-Before running or rebuilding the v0.9.3 executable:
+Before running or rebuilding the v0.9.4 executable:
 
 ```powershell
 Get-FileHash .\VoiceControl.exe -Algorithm SHA256
@@ -125,7 +131,7 @@ Get-FileHash .\VoiceControl.exe -Algorithm SHA256
 Expected SHA-256:
 
 ```
-17EB64EF6D917484342B78D42B86873144047AA38390773FFC0E3973D3DA4EE8
+6DD97D884CB76AB6D068DB54AEABF9317A068D22D3915B8646F77FE420F4BDE0
 ```
 
-See the [checked-in checksum](docs/preview-sha256.txt). The verified Windows build is [pinned to commit 68249d3](https://github.com/Centurykoshi/VoiceControl/commit/68249d37e3fc3548e37b79727a7b5eabacba03ef), with the Windows icon checked in the actual executable.
+See the [checked-in checksum](docs/preview-sha256.txt). The verified Windows build is [pinned to commit ddeb6c1](https://github.com/Centurykoshi/VoiceControl/commit/ddeb6c1253420ed6ec3b17404e24264517b3dcc5), with the Windows icon checked in the actual executable.
