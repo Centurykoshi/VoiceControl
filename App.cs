@@ -82,18 +82,51 @@ partial class Target {
         } catch{return null;}
     }
     public static bool SingleLine(string t){
-        return !String.IsNullOrWhiteSpace(t) && !t.Any(Char.IsControl) && t.Length<=8000;
+        return !String.IsNullOrWhiteSpace(t) && !t.Any(Char.IsControl);
     }
-    public bool Insert(string old,string t,System.Threading.CancellationToken ct){
+    internal static bool Modifier(int k){
+        return (k>=16 && k<=18) || (k>=160 && k<=165) || k==91 || k==92;
+    }
+    internal static bool ModifiersDown(){
+        foreach(int k in new int[]{16,17,18,91,92})if(GetAsyncKeyState(k)<0)return true;
+        return false;
+    }
+    // UI Automation may count a combined character as one caret step.
+    // Probe cloned ranges only. Never select anything short of an exact match.
+    internal static int SuffixUnits(string old,Func<int,string> read){
+        int low=1,high=old.Length,n=high;
+        while(low<=high){
+            string found=read(n);
+            if(found==old)return n;
+            if(found==null || found.Length==old.Length)return 0;
+            if(found.Length>old.Length)high=n-1;
+            else low=n+1;
+            n=low+(high-low)/2;
+        }
+        return 0;
+    }
+    public bool Insert(string old,string t,System.Threading.CancellationToken ct,Func<bool> interrupted=null){
         if(!SingleLine(t) || (FinalOnly && old.Length!=0))return false;
+        // Revalidate focus between bounded sends for long final transcripts.
+        if(t.Length>4000){
+            for(int start=0;start<t.Length;){
+                int end=Math.Min(t.Length,start+4000);
+                if(end<t.Length && Char.IsHighSurrogate(t[end-1]))end--;
+                if(!Insert(start==0?old:"",t.Substring(start,end-start),ct,interrupted))return false;
+                start=end;
+            }
+            return true;
+        }
         var inputs=new Input[2*t.Length];
         for(int i=0;i<t.Length;i++){
             inputs[i*2]=new Input{type=1,scan=t[i],flags=4};
             inputs[i*2+1]=new Input{type=1,scan=t[i],flags=6};
         }
+        for(int i=0;i<20 && ModifiersDown();i++)
+            if(window!=GetForegroundWindow() || ct.WaitHandle.WaitOne(25))return false;
         var now=Get(window);
-        if(!SameAs(now))return false;
-        foreach(int k in new int[]{16,17,18,91,92})if(GetAsyncKeyState(k)<0)return false;
+        if(!SameAs(now) || (interrupted!=null && interrupted()))return false;
+        if(ModifiersDown())return false;
         if(old.Length>0){
             // Never guess the number of backspaces. Select only a verified draft suffix.
             try {
@@ -109,9 +142,12 @@ partial class Target {
                     var sel=pattern.GetSelection();
                     if(sel.Length!=1 || sel[0].GetText(1)!="")return false;
                     var range=sel[0].Clone();
-                    range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,System.Windows.Automation.Text.TextUnit.Character,-old.Length);
-                    if(range.GetText(-1)!=old)continue;
-                    if(ct.IsCancellationRequested || window!=GetForegroundWindow())return false;
+                    if(SuffixUnits(old,n=>{
+                        range=sel[0].Clone();
+                        range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,System.Windows.Automation.Text.TextUnit.Character,-n);
+                        return range.GetText(-1);
+                    })==0)continue;
+                    if(ct.IsCancellationRequested || window!=GetForegroundWindow() || (interrupted!=null && interrupted()))return false;
                     range.Select();
                     for(int checkIndex=0;checkIndex<6;checkIndex++){
                         var check=pattern.GetSelection();
@@ -125,7 +161,7 @@ partial class Target {
                 if(!SameAs(now))return false;
             }catch{return false;}
         }
-        return !ct.IsCancellationRequested && window==GetForegroundWindow() &&
+        return !ct.IsCancellationRequested && (interrupted==null || !interrupted()) && !ModifiersDown() && window==GetForegroundWindow() &&
             (nativeFocus==IntPtr.Zero || nativeFocus==FocusHandle(window)) && SendInput((uint)inputs.Length,inputs,40)==inputs.Length;
     }
 }
@@ -258,7 +294,7 @@ partial class VoiceControl:Form {
             try{if(page.Text.Length>0)Clipboard.SetText(page.Text);}
             catch(ExternalException){status.Text="Clipboard unavailable. Try again.";}
         });
-        pageMenu.Items.Add("Clear",null,(s,e)=>{if(current==null)page.Text="";});
+        pageMenu.Items.Add("Clear",null,(s,e)=>{if(current==null){page.Text="";recovered="";}});
         pageMenu.Opening+=(s,e)=>{e.Cancel=page.Text.Length==0;pageMenu.Items[1].Enabled=current==null;};
         sky.MouseWheel+=(s,e)=>{if(sky.Canvas.Contains(e.Location))page.Scroll(e.Delta);};
         sky.MouseClick+=(s,e)=>{
@@ -276,7 +312,12 @@ partial class VoiceControl:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Icon=Icon;tray.Text="Voice Control";tray.Visible=true;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open();};
         var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x181818),ForeColor=Color.White,Renderer=new MenuPaint()};
-        menu.Items.Add("Settings",null,(s,e)=>Open());menu.Items.Add("Quit",null,(s,e)=>{quitting=true;Close();});tray.ContextMenuStrip=menu;
+        menu.Items.Add("Settings",null,(s,e)=>Open());
+        var review=menu.Items.Add("Review last missed dictation",null,(s,e)=>{
+            if(current==null && recovered.Length>0){page.Text=recovered;Open();}
+        });
+        menu.Opening+=(s,e)=>review.Visible=current==null && recovered.Length>0;
+        menu.Items.Add("Quit",null,(s,e)=>{quitting=true;Close();});tray.ContextMenuStrip=menu;
         timer.Tick+=(s,e)=>TickSession();
         callback=Keyboard;mouseCallback=MouseShortcut;
         Shown+=(s,e)=>{
@@ -322,7 +363,7 @@ partial class VoiceControl:Form {
         }catch{status.Text="Could not save encrypted settings.";}
     }
     void Forget(){
-        Abort();key="";secret.Clear();page.Text="";
+        Abort();key="";secret.Clear();page.Text="";recovered="";
         try{File.Delete(file);status.Text="Key removed. Dictation disabled.";}catch{status.Text="Unable to delete the saved settings.";}
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
@@ -354,12 +395,12 @@ partial class VoiceControl:Form {
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             if(k==27 && current!=null && !up){Abort();return (IntPtr)1;}
-            if(current!=null && k!=vk && !up && k!=27)
+            if(current!=null && k!=vk && !up && k!=27 && !Target.Modifier(k) && !(k>=173 && k<=175))
                 foreach(var t in pending)if(!t.panel)t.audio.Touched=true;
             bool local=Target.GetForegroundWindow()==Handle;
             if(local && !CredentialEntryActive && !held && k==previewKey && trialKey.Length==0 && !up)
                 BeginInvoke((Action)(()=>status.Text="Paste your Gemini API key to try dictation."));
-            if(!up && k!=vk && k!=previewKey)BreakPhrase();
+            if(!up && k!=vk && k!=previewKey && !Target.Modifier(k) && !(k>=173 && k<=175))BreakPhrase();
             bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0 && !CredentialEntryActive:key.Length>0));
             if(matches){
                 if(!up && !held && heldMouse==0){
@@ -384,6 +425,7 @@ partial class VoiceControl:Form {
                 if(!Checks.SlowEditor())return 28;
                 if(!Checks.Audio())return 24;
                 if(!LocalRecognitionTests.Run() || !Speech.CheckLocalCaptureCleanup())return 31;
+                if(!Speech.LongHoldTest())return 33;
                 if(!Checks.Drafts())return 25;
                 string field="";int count=0;
                 var sim=new Speech{Writer=new LiveWriter((old,t)=>{
@@ -482,6 +524,7 @@ partial class VoiceControl:Form {
         return 0;
     }
 }
+
 
 
 

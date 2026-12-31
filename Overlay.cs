@@ -83,7 +83,7 @@ sealed class Indicator:Overlay {
         g.Clear(Color.Transparent);
         g.SmoothingMode=SmoothingMode.AntiAlias;
         Glass(g,100,28,12);
-        if(label=="Listening" && power>.075)Art.Wave(g,50,14,time,power);
+        if((label=="Listening" || label=="Recording") && power>.075)Art.Wave(g,50,14,time,power);
         else{
             g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
             using(var font=new Font("Segoe UI",12,GraphicsUnit.Pixel))
@@ -109,6 +109,7 @@ sealed class Notice:Overlay {
         double v=VisibilityAt(ms);
         if(ms<255 || ms>=3460)Present(new Point(area.Right-Width-18+(int)(76*(1-v)),area.Bottom-Height-22),v);
     }
+    public void Dismiss(){frames.Stop();if(Visible)Hide();}
     public void Slide(string text,Rectangle work){
         if(message==text && clock.IsRunning && clock.ElapsedMilliseconds<12000)return;
         message=text;area=work;clock.Restart();Step();Show();frames.Start();
@@ -125,3 +126,4 @@ sealed class Notice:Overlay {
     protected override void PaintFrame(Graphics g){Draw(g,message);}
     protected override void Dispose(bool d){if(d)frames.Dispose();base.Dispose(d);}
 }
+

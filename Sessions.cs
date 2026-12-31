@@ -33,6 +33,8 @@ partial class VoiceControl {
     readonly List<Take> pending=new List<Take>();
     Take current {get{return pending.Count==0?null:pending[pending.Count-1];}}
     Take pressed;
+    string recovered="",deferredNotice="";
+    Rectangle deferredArea;
     readonly System.Diagnostics.Stopwatch sinceOutput=new System.Diagnostics.Stopwatch();
     Target lastTarget;
     bool lastPanel;
@@ -58,6 +60,7 @@ partial class VoiceControl {
         micClosed=take.capture;
         if(!local)take.destination=Task.Run(()=>Target.Get(win));
         pressed=take;pending.Add(take);
+        notice.Dismiss();
         status.Text="Audio goes to Google. Esc stops dictation.";
         timer.Start();
     }
@@ -76,7 +79,7 @@ partial class VoiceControl {
         badge.level=page.finishing?0:audio.Peak;
         double power=Speech.Meter(badge.level);
         page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
-        badge.state=page.finishing?"Finishing…":audio.Touched?"Paused":"Listening";
+        badge.state=page.finishing?"Finishing…":audio.Touched || audio.Fallback?"Recording":"Listening";
     }
     void Release(long elapsed,bool keyboard=true){
         var t=pressed;pressed=null;
@@ -104,7 +107,7 @@ partial class VoiceControl {
         status.Text="Dictation stopped while editing your API key.";
     }
     void Abort(){
-        BreakPhrase();pressed=null;
+        BreakPhrase();pressed=null;deferredNotice="";
         foreach(var t in pending.ToArray()){
             t.audio.Cancel.Cancel();t.audio.Stop.Set();
             if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
@@ -114,6 +117,10 @@ partial class VoiceControl {
     }
     void Report(Take t,string text){
         if(quitting || IsDisposed || t.audio.Cancel.IsCancellationRequested)return;
+        if(t!=current && current!=null){
+            if(!t.panel){deferredNotice="Previous dictation: "+text;deferredArea=t.area;}
+            return;
+        }
         status.Text=text;
         if(!t.panel)notice.Slide(text,t.area);
     }
@@ -152,8 +159,8 @@ partial class VoiceControl {
                 var target=t.target;
                 if(target!=null){
                     var writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
-                        target.Insert(old,text,session.Cancel.Token)){
-                        StabilizeDrafts=target.Browser,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
+                        target.Insert(old,text,session.Cancel.Token,()=>session.Touched)){
+                        StabilizeDrafts=true,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
                     if(target.FinalOnly)finalWriter=writer;
                     else session.Attach(writer);
                 }
@@ -171,8 +178,12 @@ partial class VoiceControl {
             var output=finalWriter ?? session.Writer;
             t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && output!=null && output.Update(result));
             if(!t.inserted && !session.Cancel.IsCancellationRequested){
-                if(t.target!=null && t.target.Password)Report(t,"Password entry paused. Check the focused field.");
-                else{page.Text=result;Report(t,"Insertion paused. Right-click the transcript to copy it.");}
+                if(t.target!=null && t.target.Password)Report(t,"Password not inserted. Check the focused field.");
+                else{
+                    recovered=result;
+                    if(current==t)page.Text=result;
+                    Report(t,"Could not finish typing. Right-click the tray icon to review the transcript.");
+                }
             }
         }catch(OperationCanceledException){Report(t,t.target!=null && t.target.Password?"Local Windows dictation timed out.":"Gemini timed out.");}
         catch(IOException e){Report(t,e.Message);}
@@ -185,6 +196,9 @@ partial class VoiceControl {
             }
             if(pressed==t)pressed=null;
             pending.Remove(t);
+            if(current==null && !quitting && deferredNotice.Length>0){
+                notice.Slide(deferredNotice,deferredArea);deferredNotice="";
+            }
             if(current==null && !quitting){timer.Stop();page.recording=false;badge.Fade();}
             session.Stop.Set();Cleanup(session,t.capture);
             t.key=null;t.previous=null;
@@ -192,3 +206,4 @@ partial class VoiceControl {
         }
     }
 }
+

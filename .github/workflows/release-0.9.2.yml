@@ -1,0 +1,46 @@
+name: Publish Voice Control v0.9.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.9.2.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release binary and run offline tests
+        shell: powershell
+        run: |
+          if ((Get-FileHash .\VoiceControl.exe).Hash -ne 'E367AC9CA0481ED437DAC42F462E3A1D64AAB73E16EEED05E6F25A04803EF115') {throw 'Wrong executable'}
+          if ((Get-Item .\VoiceControl.exe).VersionInfo.FileVersion -ne '0.9.2.0') {throw 'Wrong version'}
+          $test = Start-Process .\VoiceControl.exe -ArgumentList '--test' -Wait -PassThru
+          if ($test.ExitCode -ne 0) {throw "Offline suite failed with $($test.ExitCode)"}
+          .\build.ps1
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish and verify the Windows download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo 'e367ac9ca0481ed437dac42f462e3a1d64aab73e16eeed05e6f25a04803ef115  VoiceControl.exe' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test "$(tr -d '\r\n' < docs/preview-sha256.txt)" = "E367AC9CA0481ED437DAC42F462E3A1D64AAB73E16EEED05E6F25A04803EF115"
+          gh release create v0.9.2 VoiceControl.exe SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "Voice Control v0.9.2" --notes "Portable Windows 10/11 x64 build, unsigned, requires .NET Framework 4.8. Quit the previous version from the tray before launching. Keep holding the shortcut through pauses. Removes the two-minute cutoff, waits for delayed words, improves Unicode corrections and defers previous-session alerts. Right-click the tray icon to review the last missed dictation. Regular audio goes to Google with your Gemini key. Recovery may use additional quota. Tested offline with simulated speech, including Hindi and English transcript updates."
+          gh release download v0.9.2 --dir check
+          cmp VoiceControl.exe check/VoiceControl.exe
+          cmp SHA256SUMS.txt check/SHA256SUMS.txt
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v0.9.2

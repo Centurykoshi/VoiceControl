@@ -16,6 +16,18 @@ class FakeStream : WebSocket {
         "{\"serverContent\": {\"inputTranscription\": {\"text\": \"Hello world!\"}, \"turnComplete\": true}}"
     });
     public bool pause;
+    public void Turns(params string[] parts){
+        events.Clear();
+        var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+        foreach(string part in parts)
+            events.Enqueue(json.Serialize(new {serverContent=new {inputTranscription=new {text=part},turnComplete=true}}));
+    }
+    public int delay;
+    public Action afterFirst;
+    async Task<WebSocketReceiveResult> Late(WebSocketReceiveResult result,CancellationToken ct){
+        await Task.Delay(delay,ct).ConfigureAwait(false);
+        return result;
+    }
     public Action resume;
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer,CancellationToken ct){
         if(events.Count==0)return Task.Delay(-1,ct).ContinueWith<WebSocketReceiveResult>(t=>{throw new OperationCanceledException();});
@@ -24,7 +36,12 @@ class FakeStream : WebSocket {
         if(pause && events.Count==0){resume();msg=msg.Replace("Hello world!","world!");}
         byte[] data=Encoding.UTF8.GetBytes(msg);
         Array.Copy(data,0,buffer.Array,buffer.Offset,data.Length);
-        return Task.FromResult(new WebSocketReceiveResult(data.Length,WebSocketMessageType.Text,true));
+        var result=new WebSocketReceiveResult(data.Length,WebSocketMessageType.Text,true);
+        if(events.Count==2 && delay>0){
+            if(afterFirst!=null)afterFirst();
+            return Late(result,ct);
+        }
+        return Task.FromResult(result);
     }
     public override void Abort(){}
     public override void Dispose(){}
@@ -84,6 +101,19 @@ static class Checks {
         return speech.FlushEdits().Wait(2000) && field=="One two three";
     }
     public static bool Drafts(){
+        if(!Target.Modifier(160) || Target.Modifier(65) || Target.Modifier(8))return false;
+        if(Target.SuffixUnits("की",n=>n==1?"की":"xकी")!=1)return false;
+        if(Target.SuffixUnits("की",n=>n==1?"क":"xक")!=0)return false;
+        if(Target.SuffixUnits("word",n=>"word".Substring(4-n))!=4)return false;
+        var session=new Speech();
+        var stream=new FakeStream{delay=2700};
+        stream.Turns("Please check","Please check","क्या अरे एक ही देखी।","and continue.");
+        using(var timeout=new CancellationTokenSource(6500)){
+            var transcript=session.Receive(stream,timeout.Token);
+            if(transcript.Wait(2200) || session.Stop.WaitOne(0) || session.Transcript!="Please check")return false;
+            session.EndInput();
+            if(transcript.Result!="Please check क्या अरे एक ही देखी। and continue.")return false;
+        }
         string field="";
         var w=new LiveWriter((old,text)=>{
             if(old!="" || !Target.SingleLine(text))return false;
@@ -175,6 +205,11 @@ partial class VoiceControl {
     }
     // Drive actual shortcut lifecycle without opening a microphone or network.
     bool TestOverlap(){
+        var earlier=new Take();var newer=new Take();
+        pending.Add(earlier);pending.Add(newer);
+        Report(earlier,"Check the field.");
+        if(deferredNotice.Length==0 || notice.Visible)return false;
+        pending.Clear();deferredNotice="";
         int captures=0;
         var first=new TaskCompletionSource<string>();
         var second=new TaskCompletionSource<string>();
@@ -269,3 +304,30 @@ partial class Speech {
         }
     }
 }
+
+partial class Speech {
+    internal static bool LongHoldTest(){
+        var sample=new Speech();
+        sample.keepQueue=false;
+        for(int i=0;i<9100;i++)sample.Accept(new byte[640]);
+        if(sample.Stop.WaitOne(0) || sample.pcm.Length!=5824000)return false;
+        var bytes=sample.pcm.GetBuffer();
+        int first=ChunkSize(bytes,0,5824000);
+        if(first!=5756800 || first+ChunkSize(bytes,first,5824000-first)!=5824000)return false;
+        if(!Target.SingleLine(new string('x',10000)))return false;
+        var late=new Speech();
+        using(var timeout=new CancellationTokenSource(7000)){
+            var stream=new FakeStream{pause=true,resume=late.EndInput,delay=1100};
+            if(late.Receive(stream,timeout.Token).Result!="Hello world!")return false;
+        }
+        var stale=new Speech();
+        using(var timeout=new CancellationTokenSource(6000)){
+            var stream=new FakeStream{pause=true,resume=stale.EndInput,delay=5000,
+                afterFirst=()=>stale.Accept(new byte[]{0,32})};
+            try{stale.Receive(stream,timeout.Token).GetAwaiter().GetResult();return false;}
+            catch(System.IO.IOException){}
+        }
+        return true;
+    }
+}
+
