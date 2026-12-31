@@ -114,8 +114,17 @@ partial class VoiceControl:Form {
         using(var p=Art.Round(0,0,432,442,21))Region=new Region(p);
         sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
         Btn("×",379,15,38,36,4,HideSoft).AccessibleName="Hide window";
-        secret.Location=new Point(41,148);secret.Width=348;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
+        secret.Location=new Point(41,148);secret.Width=316;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
         secret.BackColor=Art.C(0x191922);secret.ForeColor=Color.White;secret.UseSystemPasswordChar=true;secret.AccessibleName="Gemini API key";sky.Controls.Add(secret);
+        var reveal=Btn("",363,143,32,32,5,()=>{});
+        reveal.AccessibleName="Hold to show API key";
+        reveal.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left)secret.UseSystemPasswordChar=false;};
+        reveal.MouseUp+=(s,e)=>secret.UseSystemPasswordChar=true;
+        reveal.MouseCaptureChanged+=(s,e)=>{if(!reveal.Capture)secret.UseSystemPasswordChar=true;};
+        reveal.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Space)secret.UseSystemPasswordChar=false;};
+        reveal.KeyUp+=(s,e)=>secret.UseSystemPasswordChar=true;
+        reveal.LostFocus+=(s,e)=>secret.UseSystemPasswordChar=true;
+        Deactivate+=(s,e)=>secret.UseSystemPasswordChar=true;
         secret.GotFocus+=(s,e)=>{sky.focused=true;sky.Invalidate();};
         secret.LostFocus+=(s,e)=>{sky.focused=false;sky.Invalidate();};
         var forget=Btn("Forget key",318,97,90,34,0,Forget);forget.Visible=false;
@@ -175,10 +184,18 @@ partial class VoiceControl:Form {
     }
     internal static byte[] Encode(string s){return ProtectedData.Protect(Encoding.UTF8.GetBytes(s),null,DataProtectionScope.CurrentUser);}
     internal static string[] Decode(byte[] b){return Encoding.UTF8.GetString(ProtectedData.Unprotect(b,null,DataProtectionScope.CurrentUser)).Split('\n');}
-    bool Apply(){
+    bool Apply(bool persist=false){
         if(secondary.SelectedIndex!=0 && mouseHook==IntPtr.Zero){
             mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
             if(mouseHook==IntPtr.Zero){status.Text="Mouse shortcut unavailable. Choose Off to continue.";return false;}
+        }
+        if(persist){
+            try{
+                File.WriteAllBytes(file,Encode(shortcut.SelectedIndex+"\nTrue\n"+secret.Text.Trim()+"\n"+secondary.SelectedIndex));
+            }catch{
+                if(mouseButton==0 && mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}
+                throw;
+            }
         }
         mouseButton=secondary.SelectedIndex;
         if(mouseButton==0 && mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}
@@ -192,8 +209,7 @@ partial class VoiceControl:Form {
         if(k.Length<15 || k.Any(c=>c<=32||c>126)){status.Text="Enter a valid Gemini API key.";return;}
         try{
             Directory.CreateDirectory(folder);
-            if(!Apply())return;
-            File.WriteAllBytes(file,Encode(shortcut.SelectedIndex+"\nTrue\n"+k+"\n"+mouseButton));
+            if(!Apply(true))return;
             Transition(Motion.Mode.Save);
         }catch{status.Text="Could not save encrypted settings.";}
     }
@@ -253,7 +269,7 @@ partial class VoiceControl:Form {
         if(started && current!=null){
             badge.level=current.Stop.WaitOne(0)?0:current.Peak;
             badge.state=current.Stop.WaitOne(0)?"Finishing…":current.Touched?"Paused":"Listening";
-            badge.Invalidate();
+
         }
     }
     void Release(long elapsed,bool keyboard=true){
@@ -321,6 +337,7 @@ partial class VoiceControl:Form {
                 if(b.Length!=32044 || BitConverter.ToInt32(b,24)!=16000 || BitConverter.ToInt32(b,40)!=32000)return 2;
                 if(Target.SingleLine("a\nb")||!Target.SingleLine("नमस्ते 🌎")||Target.SingleLine("\t"))return 3;
                 if(Decode(Encode("0\nTrue\nfake"))[2]!="fake")return 4;
+                if(Decode(Encode("0\nTrue\nfake\n2"))[3]!="2")return 16;
                 using(var f=new VoiceControl(true)){if(f.shortcut.Items.Count!=25 || f.secondary.Items.Count!=3 || f.badge.Size!=new Size(160,38))return 5;
                     foreach(var m in new[]{Motion.Mode.Enter,Motion.Mode.Leave,Motion.Mode.Save}){
                         double alpha;int y;bool done;
@@ -340,7 +357,7 @@ partial class VoiceControl:Form {
                                 button.DrawToBitmap(canvas,button.ClientRectangle);
                                 var corner=canvas.GetPixel(0,0);
                                 if(corner.R==0 || corner.ToArgb()==Color.Magenta.ToArgb())return 14;
-                                if(button.Top>135 && corner.ToArgb()!=Art.C(Art.Space).ToArgb())return 15;
+                                if(button.Top>135 && corner.ToArgb()!=Art.C(button.style==5?0x191922:Art.Space).ToArgb())return 15;
                             }
                         }
                     }

@@ -25,10 +25,13 @@ sealed class Rays : IDisposable {
                 using(var p=new Pen(Color.FromArgb(16+(int)(36*Math.Exp(-Math.Pow((i-21)/5.0,2))),193,182,255),.65f))
                     g.DrawBezier(p,145+i*3,134,280,76-i*3,347,145-i,462,5-i*2);
             }
-            using(var fade=new LinearGradientBrush(new Rectangle(0,77,W,57),
-                    Color.FromArgb(0,Art.C(Art.Space)),Art.C(Art.Space),90f))
-                g.FillRectangle(fade,0,77,W,57);
-            using(var p=new Pen(Art.C(Art.Space)))g.DrawLine(p,0,134,W,134);
+            // Fade by row so GDI+ cannot wrap the gradient at the first pixel.
+            using(var shade=new SolidBrush(Art.C(Art.Space))){
+                for(int row=77;row<H;row++){
+                    shade.Color=Color.FromArgb((int)(255*Motion.Smooth((row-77)/54.0)),Art.C(Art.Space));
+                    g.FillRectangle(shade,0,row,W,1);
+                }
+            }
         }
         Render(0,Point.Empty);
     }

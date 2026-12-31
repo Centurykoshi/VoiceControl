@@ -136,15 +136,22 @@ class Soft:Button{
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
         var panel=Parent as Surface;
         if(panel!=null)panel.Backdrop(g,Bounds);else g.Clear(BackColor);
-        if(style==4){
+        if(style==5){
+            g.Clear(Art.C(0x191922));
+            using(var eye=new Pen(Art.C(Mix(0xaaa9bf,0xffffff,highlight)),1.45f)){
+                g.DrawBezier(eye,6,16,12,7,20,7,26,16);
+                g.DrawBezier(eye,6,16,12,25,20,25,26,16);
+                g.DrawEllipse(eye,13,13,6,6);
+            }
+        }else if(style==4){
             using(var pen=new Pen(Art.C(Mix(0xd2c6ee,0xffffff,highlight)),1.6f)){
                 pen.StartCap=pen.EndCap=LineCap.Round;
                 g.DrawLine(pen,14,13,24,23);g.DrawLine(pen,24,13,14,23);
             }
             return;
         }
-        if(style==1 && savedAt>=0){Motion.Confirm(g,Width,Height,savedAt);return;}
-        {
+        else if(style==1 && savedAt>=0){Motion.Confirm(g,Width,Height,savedAt);return;}
+        else{
             var rect=ClientRectangle;
             if(style==1){
                 int inset=down?4:2-(int)Math.Round(highlight);
@@ -154,7 +161,7 @@ class Soft:Button{
             if(style==2){
                 Art.Box(g,1,1,Width-3,Height-3,9,0x20202b,0x1b1b24,Mix(0x393943,0x938ac4,highlight));
                 rect.X+=10;rect.Width-=38;
-                using(var pen=new Pen(Art.C(0xbeb5ef),1.6f))g.DrawLines(pen,new[]{new Point(Width-16,17),new Point(Width-11,22),new Point(Width-6,17)});
+                using(var pen=new Pen(Art.C(0xbeb5ef),1.6f))g.DrawLines(pen,new[]{new Point(Width-25,17),new Point(Width-20,22),new Point(Width-15,17)});
             }
             if(down)rect.Offset(0,1);
             var align=style==2?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter;
