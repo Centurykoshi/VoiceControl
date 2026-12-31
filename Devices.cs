@@ -27,7 +27,7 @@ sealed class Devices : IDisposable {
         int cx=bounds.Left+bounds.Width/2,cy=bounds.Top+bounds.Height/2;
         var old=g.Save();
         g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-        float dy=SystemInformation.IsMenuAnimationEnabled?(float)Math.Sin(seconds*1.45)*2:0;
+        float dy=System.Windows.Forms.SystemInformation.IsMenuAnimationEnabled?(float)Math.Sin(seconds*1.45)*2:0;
         g.DrawImage(image,cx-240*scale,cy-145*scale-29+dy,480*scale,290*scale);
         g.Restore(old);
         using(var font=new Font("Segoe UI",18,GraphicsUnit.Pixel))

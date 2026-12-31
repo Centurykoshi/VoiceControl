@@ -2,9 +2,13 @@
 
 Hold a shortcut and speak. With Voice Control focused, your words appear in the center of the right side of the canvas. In another app, they go into its focused text field. When dictating in another app, a 100 × 28 pixel glass indicator appears at the bottom center of the active screen, above the taskbar. It shows Listening in quiet moments and a waveform when you speak.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.6.4 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.7.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
+ 
+Choose the hold shortcut to preview its key, or select Mouse 4 or Mouse 5 to see the side button. The preview gives way to live text when you speak.
+
+![Mouse 4 highlighted](docs/mouse.png)
 
 ![Live dictation preview](docs/dictation.png)
 
@@ -17,7 +21,7 @@ Status messages appear silently at the lower right and disappear automatically. 
 1. Quit any earlier copy of Voice Control or Murmur from the system tray.
 2. Run `VoiceControl.exe`. If you already have a saved key, click the tray icon to open settings. Otherwise, paste your Gemini API key. Hold the eye icon to check it.
 3. With Voice Control in focus, hold **Caps Lock** while you speak. Release to finish. You can test your key and keyboard shortcut here before saving. Scroll over long transcripts to review earlier lines. Right-click the transcript to copy or clear it.
-4. Choose **Save & hide** to apply your settings. Click an editable field in another app and hold your shortcut. Wait for the indicator to disappear before starting again.
+4. Choose **Save & hide** to apply your settings. Click an editable field in another app and hold your shortcut. You can start the next hold while the previous phrase is finishing. Capture begins as the microphone becomes free and results are inserted in order.
 5. Click the waveform tray icon to reopen settings. Right-click it to quit.
 
 Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 instead, which replaces the selected key's normal action. You can also assign Mouse 4 or Mouse 5 as a secondary shortcut. The selected side button replaces its usual action during dictation. Press **Esc** to stop dictation. Already inserted words remain in the field. Each recording is limited to two minutes.
@@ -44,7 +48,7 @@ $test = Start-Process .\VoiceControl.exe -ArgumentList '--test' -Wait -PassThru
 $test.ExitCode
 ```
 
-Exit code 0 means the offline tests passed. They simulate Gemini responses, transcript revisions, and window transitions. They do not test microphone hardware, a live Google connection, or typing in an external app.
+Exit code 0 means the offline tests passed. They simulate Gemini responses across pauses, overlapping holds that finish out of order, transcript revisions, and window transitions. They do not test microphone hardware, a live Google connection, or typing in an external app.
 
 ## Verify the included executable
 
