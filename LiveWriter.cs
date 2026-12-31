@@ -5,7 +5,8 @@ using System.Threading;
 class LiveWriter {
     readonly Func<string,string,bool> edit;
     string written="";
-    bool paused;
+    volatile bool paused;
+    public bool Blocked {get{return paused;}}
     string previous="";
     public bool StabilizeDrafts,Separate;
     // Line breaks must never become an Enter/submit key in a chat editor.
@@ -22,10 +23,16 @@ class LiveWriter {
         string next=Inline(text);
         int end=0;
         while(end<previous.Length && end<next.Length && previous[end]==next[end])end++;
+        string previousSnapshot=previous;
         previous=next;
         // Commit only complete, repeated words. Keep the actively changing tail in memory.
-        while(end>0 && (end==next.Length || !Char.IsWhiteSpace(next[end])))end--;
-        if(end<=written.Length || !next.StartsWith(written,StringComparison.Ordinal))return true;
+        if(next!=previousSnapshot){
+            while(end>0 && (end==next.Length || !Char.IsWhiteSpace(next[end])))end--;
+        }
+        if(end==0)return true;
+        // Revisions to an earlier word must not block all subsequent words.
+        // Never shorten a draft to an incomplete observation.
+        if(end<=written.Length)return true;
         return Update(next.Substring(0,end));
     }
     public LiveWriter(Func<string,string,bool> apply){edit=apply;}
@@ -35,6 +42,10 @@ class LiveWriter {
     }
     public static string Join(string confirmed,string draft){
         if(confirmed.Length==0 || draft.StartsWith(confirmed,StringComparison.OrdinalIgnoreCase))return draft;
+        // A cumulative snapshot may change the punctuation preceding a pause.
+        string stem=confirmed.TrimEnd('.',',','!','?',';',':','।','…');
+        if(stem.Length>0 && draft.StartsWith(stem,StringComparison.OrdinalIgnoreCase) &&
+            (draft.Length==stem.Length || Char.IsWhiteSpace(draft[stem.Length]) || Char.IsPunctuation(draft[stem.Length])))return draft;
         return Append(confirmed,draft);
     }
     public void Pause(){paused=true;}
@@ -55,4 +66,5 @@ class LiveWriter {
         written=next;return true;
     }
 }
+
 

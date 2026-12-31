@@ -297,6 +297,21 @@ partial class VoiceControl:Form {
             if(e.Button==MouseButtons.Left && new Rectangle(25,489,351,77).Contains(e.Location))
                 startup.PerformClick();
         };
+        var copyText=Btn("Copy",sky.Width-164,65,69,32,7,()=>{
+            if(page.Text.Length==0)return;
+            try{Clipboard.SetText(page.Text);status.Text="Transcript copied.";}
+            catch(ExternalException){status.Text="Clipboard unavailable. Try again.";}
+        });
+        var clearText=Btn("Clear",sky.Width-89,65,65,32,7,()=>{
+            if(current==null){page.Text="";recovered="";page.preview=false;}
+        });
+        copyText.AccessibleName="Copy transcript";clearText.AccessibleName="Clear transcript";
+        page.Actions=()=>{
+            copyText.Left=sky.Width-(page.recording?94:164);
+            copyText.Visible=page.Text.Length>0 && !page.preview;
+            clearText.Visible=page.Text.Length>0 && !page.preview && !page.recording;
+        };
+        page.Actions();
         var pageMenu=new ContextMenuStrip{ShowImageMargin=false,BackColor=options.BackColor,ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
         pageMenu.Items.Add("Copy",null,(s,e)=>{
             try{if(page.Text.Length>0)Clipboard.SetText(page.Text);}
@@ -324,6 +339,7 @@ partial class VoiceControl:Form {
         var review=menu.Items.Add("Review last missed dictation",null,(s,e)=>{
             if(current==null && recovered.Length>0){page.Text=recovered;Open();}
         });
+        foreach(ToolStripItem item in menu.Items)item.Padding=new Padding(10,6,10,6);
         menu.Opening+=(s,e)=>review.Visible=current==null && recovered.Length>0;
         menu.Items.Add("Quit",null,(s,e)=>{quitting=true;Close();});tray.ContextMenuStrip=menu;
         timer.Tick+=(s,e)=>TickSession();
@@ -520,8 +536,8 @@ partial class VoiceControl:Form {
                     f.shortcut.SelectedIndex=0;f.secondary.SelectedIndex=1;
                     f.page.Text=standalone.Transcript;
                     if(f.page.Text!= "Hello world!")return 18;
-                    f.page.recording=true;f.page.energy=.84;
-                    f.page.Text="Words appear as I speak.";f.page.FinishAnimation();
+                    f.page.recording=true;f.page.finishing=false;f.page.elapsedSeconds=12;f.page.mode="Live typing";f.page.energy=.84;
+                    f.page.Text="I can pause for a moment, take a breath, and keep speaking. The next words appear as I go.";f.page.FinishAnimation();
                     f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("dictation.png");
                     using(var note=new Bitmap(340,90))using(var g=Graphics.FromImage(note)){
                         Notice.Draw(g,"Very low input. Check the default microphone and its level in Windows Sound settings.");

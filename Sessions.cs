@@ -76,10 +76,14 @@ partial class VoiceControl {
             page.Text=LiveWriter.Append(prefix,audio.Transcript);
         }
         page.finishing=audio.Stop.WaitOne(0);
+        if(!page.finishing)page.elapsedSeconds=(int)clock.Elapsed.TotalSeconds;
         badge.level=page.finishing?0:audio.Peak;
         double power=Speech.Meter(badge.level);
         page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
-        badge.state=page.finishing?"Finishing…":audio.Touched || audio.Fallback?"Recording":"Listening";
+        bool blocked=audio.Touched || (audio.Writer!=null && audio.Writer.Blocked);
+        bool onRelease=!t.live || audio.Fallback || (t.target!=null && t.target.FinalOnly);
+        page.mode=blocked?"Recording":onRelease?"On release":audio.Transcript.Length>0?"Live typing":"Listening";
+        badge.state=page.finishing?"Finishing…":page.mode;
     }
     void Release(long elapsed,bool keyboard=true){
         var t=pressed;pressed=null;
@@ -146,7 +150,7 @@ partial class VoiceControl {
         LiveWriter finalWriter=null;
         if(t.mirror){
             if(t.prefix.Length==0 && (!t.panel || t.previous==null || !t.previous.panel))page.Text="";
-            page.recording=true;page.energy=0;page.finishing=false;
+            page.recording=true;page.energy=0;page.finishing=false;page.elapsedSeconds=0;page.mode="Listening";
         }
         if(!t.panel){badge.state="Listening";badge.Rise(t.area);}else badge.Fade();
         // Run recognition concurrently. Only the oldest unresolved take may type.

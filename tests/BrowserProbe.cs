@@ -56,6 +56,14 @@ class BrowserProbe {
                 }
                 Console.WriteLine("Browser probe passed: one stable word appeared while speaking");
                 if(!w.Draft("Hello world"))return 8;
+                Thread.Sleep(1100);
+                if(!w.Draft("Hello, welcome back") || !w.Draft("Hello, welcome back again"))return 31;
+                for(int wait=0;wait<30;wait++){
+                    Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
+                    if(title.ToString().StartsWith(token+" Hello, welcome back"))break;
+                }
+                if(!title.ToString().StartsWith(token+" Hello, welcome back"))return 32;
+                Console.WriteLine("Browser probe passed: resumed draft visible before release");
                 if(!w.Update("Hello world!")){
                     Console.WriteLine("Browser probe: immediate draft revision was rejected");return 6;
                 }

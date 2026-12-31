@@ -83,7 +83,7 @@ sealed class Indicator:Overlay {
         g.Clear(Color.Transparent);
         g.SmoothingMode=SmoothingMode.AntiAlias;
         Glass(g,100,28,12);
-        if((label=="Listening" || label=="Recording") && power>.075)Art.Wave(g,50,14,time,power);
+        if((label=="Listening" || label=="Recording" || label=="Live typing") && power>.075)Art.Wave(g,50,14,time,power);
         else{
             g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
             using(var font=new Font("Segoe UI",12,GraphicsUnit.Pixel))

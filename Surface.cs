@@ -26,18 +26,18 @@ sealed class Surface : Panel {
                 g.FillRectangle(wash,ClientRectangle);
             using(var left=new SolidBrush(Color.FromArgb(90,26,26,30)))
                 g.FillRectangle(left,0,46,448,Height-46);
-            var clip=g.Save();
-            g.SetClip(new Rectangle(0,46,448,Height-46));
-            // A narrow band of reflected light along the curved silver threads.
-            for(int i=0;i<34;i++){
-                float x=-180+i*23;
-                using(var line=new Pen(Color.FromArgb(8+(int)(11*Math.Exp(-Math.Pow((i-26)/6.0,2))),198,198,215),.85f)){
-                    g.DrawBezier(line,x,45,x+185,259,x-165,280,x+35,670);
+            // Keep the controls on a quiet background and put the light behind the waveform.
+            using(var panel=new LinearGradientBrush(new Rectangle(0,46,448,638),Art.C(0x1c1c23),Art.C(0x141418),80f))
+                g.FillRectangle(panel,0,46,448,638);
+            int center=448+(Width-448)/2;
+            using(var glow=new GraphicsPath()){
+                glow.AddEllipse(center-424,0,848,730);
+                using(var brush=new PathGradientBrush(glow)){
+                    brush.CenterColor=Color.FromArgb(95,97,84,152);
+                    brush.SurroundColors=new[]{Color.FromArgb(0,90,80,145)};
+                    var area=g.Save();g.SetClip(Canvas);g.FillPath(brush,glow);g.Restore(area);
                 }
             }
-            using(var fade=new LinearGradientBrush(new Rectangle(0,42,448,648),Color.FromArgb(5,14,14,17),Color.FromArgb(230,14,14,17),90f))
-                g.FillRectangle(fade,0,46,448,638);
-            g.Restore(clip);
             using(var reflection=new Pen(Color.FromArgb(12,205,203,229),.8f)){
                 for(int i=0;i<17;i++){
                     g.DrawBezier(reflection,449,495+i*10,680,775+i*4,Width-110,535+i*11,Width+35,310+i*15);
@@ -45,7 +45,7 @@ sealed class Surface : Panel {
                 }
             }
             using(var bar=new SolidBrush(Art.C(0x151518)))g.FillRectangle(bar,0,0,Width,46);
-            using(var pen=new Pen(Art.C(0x303034))){
+            using(var pen=new Pen(Art.C(0x36363f))){
                 g.DrawLine(pen,0,46,Width,46);
                 g.DrawLine(pen,448,46,448,Height);
                 foreach(int y in new[]{254,332,410,488,566})g.DrawLine(pen,25,y,422,y);
@@ -53,16 +53,16 @@ sealed class Surface : Panel {
             Art.Mark(g,33,23,22);
             Art.Txt(g,"Voice Control",55,14,13,0xe8e8eb,true);
             Art.Txt(g,"Voice settings",25,79,27,0xf4f4f6,true);
-            Art.Txt(g,"Hold a key to dictate into any text field.",25,117,13,0xb1b1b6);
+            Art.Txt(g,"Choose how you start and use dictation.",25,117,13,0xb1b1b6);
             Art.Txt(g,"Gemini API key",25,162,14,0xf1f1f4,true);
             Art.Txt(g,"Hold shortcut",25,274,14,0xf1f1f4,true);
-            Art.Txt(g,"Hold to speak · release to finish",25,302,12,0xaaaab0);
+            Art.Txt(g,"Hold to speak, release to finish",25,295,12,0xb6b6c1);
             Art.Txt(g,"Secondary shortcut",25,352,14,0xf1f1f4,true);
-            Art.Txt(g,"Optional push-to-talk key",25,373,12,0xaaaab0);
+            Art.Txt(g,"Use a mouse button instead",25,373,12,0xb6b6c1);
             Art.Txt(g,"Live typing",25,430,14,0xf1f1f4,true);
-            Art.Txt(g,"Show words as you speak",25,451,12,0xaaaab0);
+            Art.Txt(g,"Type as you speak, including after pauses",25,451,12,0xb6b6c1);
             Art.Txt(g,"Launch with Windows",25,508,14,0xf1f1f4,true);
-            Art.Txt(g,"Start in the system tray when you sign in",25,529,12,0xaaaab0);
+            Art.Txt(g,"Start in the system tray when you sign in",25,529,12,0xb6b6c1);
             using(var ring=new Pen(Art.C(0xa5a5aa)))g.DrawEllipse(ring,25,581,12,12);
             Art.Txt(g,"i",30,579,11,0xc4c4ca,true);
             using(var edge=Art.Round(0,0,Width-1,Height-1,14))
@@ -125,9 +125,9 @@ sealed class Surface : Panel {
                 }
             }
         }
-        DrawStars(g,pointer,clock.Elapsed.TotalSeconds);
-        Art.Glass(g,312,87,110,28,6,0x36363c);
-        using(var dot=new SolidBrush(Art.C(0xc1b9ea)))g.FillEllipse(dot,321,98,6,6);
+        var backdrop=g.Save();g.SetClip(Canvas);DrawStars(g,pointer,clock.Elapsed.TotalSeconds);g.Restore(backdrop);
+        Art.Glass(g,312,87,110,28,13,0x42424d);
+        using(var dot=new SolidBrush(Art.C(ready?0xd7ccff:0x9898a3)))g.FillEllipse(dot,321,98,6,6);
         Art.Txt(g,ready?"Key saved":"Key required",334,92,12,0xcacacf);
         Art.Box(g,25,189,397,43,7,0x161619,0x161619,focused?0x8a849e:0x414146);
         page.Draw(g,Canvas,shortcut,clock.Elapsed.TotalSeconds);

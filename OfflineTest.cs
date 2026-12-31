@@ -101,16 +101,39 @@ static class Checks {
         return speech.FlushEdits().Wait(2000) && field=="One two three";
     }
     public static bool Drafts(){
+        string editor="";
+        int writes=0;
+        var active=new Speech();
+        active.Attach(new LiveWriter((old,tail)=>{
+            if(!editor.EndsWith(old,StringComparison.Ordinal))return false;
+            editor=editor.Substring(0,editor.Length-old.Length)+tail;
+            writes++;return true;
+        }){StabilizeDrafts=true});
+        active.Publish("hello there.",CancellationToken.None,true);
+        if(!active.FlushEdits().Wait(1500) || editor!="hello there.")return false;
+        active.Publish("Hello there, more wor",CancellationToken.None);
+        active.Publish("Hello there, more words",CancellationToken.None);
+        if(!active.FlushEdits().Wait(1500) || editor!="Hello there, more")return false;
+        active.Publish("Hello there, more words",CancellationToken.None,true);
+        if(!active.FlushEdits().Wait(1500) || editor!="Hello there, more words" || active.Stop.WaitOne(0))return false;
+        int count=writes;
+        if(!active.Writer.Update(editor) || writes!=count)return false;
+        if(LiveWriter.Join("Hello there.","Hello there, welcome")!="Hello there, welcome")return false;
         if(!Target.Modifier(160) || Target.Modifier(65) || Target.Modifier(8))return false;
         if(Target.SuffixUnits("की",n=>n==1?"की":"xकी")!=1)return false;
         if(Target.SuffixUnits("की",n=>n==1?"क":"xक")!=0)return false;
         if(Target.SuffixUnits("word",n=>"word".Substring(4-n))!=4)return false;
         var session=new Speech();
+        string typed="";
+        session.Attach(new LiveWriter((old,tail)=>{typed+=tail;return old=="";}){StabilizeDrafts=true});
         var stream=new FakeStream{delay=2700};
         stream.Turns("Please check","Please check","क्या अरे एक ही देखी।","and continue.");
         using(var timeout=new CancellationTokenSource(6500)){
             var transcript=session.Receive(stream,timeout.Token);
             if(transcript.Wait(2200) || session.Stop.WaitOne(0) || session.Transcript!="Please check")return false;
+            if(typed!="Please check")return false;
+            if(!SpinWait.SpinUntil(()=>session.Transcript.EndsWith("and continue."),2200))return false;
+            if(!session.FlushEdits().Wait(1500) || typed!=session.Transcript || transcript.IsCompleted)return false;
             session.EndInput();
             if(transcript.Result!="Please check क्या अरे एक ही देखी। and continue.")return false;
         }

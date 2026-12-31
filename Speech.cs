@@ -145,6 +145,7 @@ partial class Speech {
     Task edits=Task.FromResult(true);
     bool busy;
     string latest,prior;
+    bool latestConfirmed;
     bool draftsClosed;
     // While a previous hold owns the editor, retain the two most recent
     // observations so browser stability checks still have real evidence.
@@ -159,12 +160,13 @@ partial class Speech {
     }
     // Windows accessibility calls may block. Keep receiving speech and retain
     // only the newest pending snapshot while the editor applies an older one.
-    public void Publish(string text,CancellationToken ct){
+    public void Publish(string text,CancellationToken ct,bool confirmed=false){
         if(ct.IsCancellationRequested || String.IsNullOrWhiteSpace(text))return;
         lock(gate){
             if(draftsClosed || Cancel.IsCancellationRequested)return;
             prior=Transcript;
             Transcript=latest=text;
+            latestConfirmed=confirmed;
             if(Writer!=null)ScheduleDraft();
         }
     }
@@ -175,14 +177,15 @@ partial class Speech {
         edits=Task.Run(delegate{
             while(true){
                 string next,before;
+                bool confirmed;
                 lock(gate){
-                    next=latest;before=prior;latest=null;
+                    next=latest;before=prior;confirmed=latestConfirmed;latest=null;
                     if(next==null || Cancel.IsCancellationRequested){busy=false;return;}
                 }
                 try{
                     if(Touched)Writer.Pause();
                     if(Target.ModifiersDown())continue;
-                    Writing=Writer.Draft(next,before);
+                    Writing=confirmed?Writer.Update(next):Writer.Draft(next,before);
                 }catch{Writer.Pause();}
             }
         });
@@ -226,7 +229,7 @@ partial class Speech {
                     interim=false;completedTurn=false;
                     confirmedAt=activity;
                     result=LiveWriter.Join(completed,t.Trim());
-                    Publish(result,ct);
+                    Publish(result,ct,true);
                 }
             }else if(c.ContainsKey("interimInputTranscription") && c["interimInputTranscription"].ContainsKey("text")){
                 string t=c["interimInputTranscription"]["text"];

@@ -87,7 +87,7 @@ class Soft:Button{
                 g.DrawEllipse(eye,13,13,6,6);
             }
         }else if(style==3){
-            int fill=enabledLive?0xbeb6e9:0x48484d;
+            int fill=enabledLive?0xd9d1ff:0x50505b;
             Art.Box(g,2,5,42,23,11,fill,fill,Mix(fill,0xffffff,highlight));
             using(var b=new SolidBrush(Art.C(enabledLive?0x15151a:0xdddddf)))
                 g.FillEllipse(b,enabledLive?23:5,8,17,17);
@@ -102,6 +102,7 @@ class Soft:Button{
         }
         else{
             var rect=ClientRectangle;
+            if(style==7)Art.Glass(g,1,1,Width-3,Height-3,9,Mix(0x41414c,0xa49abb,highlight));
             if(style==1){
                 int inset=down?4:2-(int)Math.Round(highlight);
                 int a=Mix(0xf3f2f6,0xffffff,highlight),b=0xe6e5eb;
@@ -137,15 +138,16 @@ class KeyField:TextBox {
 }
 class MenuPaint:ToolStripProfessionalRenderer{
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
-        using(var bg=new SolidBrush(Art.C(0x282828)))e.Graphics.FillRectangle(bg,0,0,e.Item.Width,e.Item.Height);
+        using(var bg=new SolidBrush(Art.C(0x202027)))e.Graphics.FillRectangle(bg,0,0,e.Item.Width,e.Item.Height);
         if(e.Item.Selected){
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            Art.Box(e.Graphics,3,1,e.Item.Width-7,e.Item.Height-3,6,0x4a4a4a,0x3c3c3c,0x555555);
+            Art.Box(e.Graphics,3,1,e.Item.Width-7,e.Item.Height-3,6,0x393743,0x302e3a,0x484452);
         }
     }
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e){
         using(var p=new Pen(Art.C(0x4c4c4c)))e.Graphics.DrawRectangle(p,0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
     }
 }
+
 
 

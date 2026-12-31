@@ -39,6 +39,11 @@ static class GlassWave {
         using(var ink=new SolidBrush(Color.FromArgb(224,223,232)))
         using(var align=new StringFormat{Alignment=StringAlignment.Center})
             g.DrawString("Hold "+name+" to dictate",font,ink,0,82,align);
+        using(var font=new Font("Segoe UI",13,GraphicsUnit.Pixel))
+        using(var ink=new SolidBrush(Art.C(0xb8b4cd)))
+        using(var align=new StringFormat{Alignment=StringAlignment.Center})
+            g.DrawString("Keep holding through pauses. Release to finish.",font,ink,0,111,align);
         g.Restore(saved);
     }
 }
+
