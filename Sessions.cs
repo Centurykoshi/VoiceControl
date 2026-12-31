@@ -52,7 +52,7 @@ partial class VoiceControl {
         var take=new Take{panel=local,window=win,key=local?trialKey:key,live=local?live.enabledLive:liveSaved,
             mirror=local || (Visible && WindowState!=FormWindowState.Minimized),
             area=Screen.FromHandle(win).WorkingArea,previous=current};
-        take.audio.Natural=naturalVoice;take.audio.Terms=voiceTerms;
+        take.audio.Natural=naturalVoice;
         if(current==null && sinceOutput.IsRunning && sinceOutput.ElapsedMilliseconds<1800){
             if(local && lastPanel)take.prefix=page.Text;
             if(!local)take.recent=lastTarget;

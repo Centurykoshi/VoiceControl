@@ -236,7 +236,7 @@ partial class VoiceControl:Form {
         };
         sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left && e.Y<46){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
         Btn("–",sky.Width-80,5,38,36,6,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
-        Btn("×",sky.Width-42,5,38,36,4,()=>{if(CloseVoice())HideSoft();}).AccessibleName="Hide window";
+        Btn("×",sky.Width-42,5,38,36,4,HideSoft).AccessibleName="Hide window";
         secret.Location=new Point(31,151);secret.Width=277;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
         secret.BackColor=Art.C(0x161619);secret.ForeColor=Color.White;secret.UseSystemPasswordChar=true;secret.AccessibleName="Gemini API key";sky.Controls.Add(secret);
         var reveal=Btn("",313,146,32,32,5,()=>{});
@@ -260,7 +260,7 @@ partial class VoiceControl:Form {
         forget.Click+=(s,e)=>forget.Visible=false;
         shortcut.Items.Add("Caps Lock");for(int i=1;i<=24;i++)shortcut.Items.Add("F"+i);
         shortcut.SelectedIndex=0;
-        picker=Btn("Caps Lock",55,sky.Row(0)-1,156,23,10,()=>{if(CloseVoice())RecordKeys(!recordingKeys);});
+        picker=Btn("Caps Lock",55,sky.Row(0)-1,156,23,10,()=>RecordKeys(!recordingKeys));
         clearBinding=Btn("Clear key",sky.Width-112,64,92,32,0,()=>{
             RecordKeys(false);DescribeKey(0,0);Changed(false);
             status.Text="Keyboard shortcut off. Click Off to assign a key.";
@@ -273,12 +273,9 @@ partial class VoiceControl:Form {
             }));
         };
         picker.LostFocus+=checkFocus;clearBinding.LostFocus+=checkFocus;
-        Deactivate+=(s,e)=>{
-            if(recordingKeys)RecordKeys(false);
-            if(voicePane!=null && voicePane.Save())CloseVoice();
-        };
+        Deactivate+=(s,e)=>{if(recordingKeys)RecordKeys(false);};
         picker.MouseUp+=(s,e)=>{
-            if(e.Button!=MouseButtons.Right || pressed!=null || !CloseVoice())return;
+            if(e.Button!=MouseButtons.Right || pressed!=null)return;
             RecordKeys(false);
             if(modifiers!=0 || (previewKey!=20 && (previewKey<112 || previewKey>135)))shortcut.SelectedIndex=-1;
             ShortcutPopup.ShowFor(picker,shortcut);
@@ -289,7 +286,7 @@ partial class VoiceControl:Form {
         secondary.Items.AddRange(new object[]{"Off","Mouse 4","Mouse 5"});
         secondary.SelectedIndex=0;
         var second=Btn("Off",55,sky.Row(1)-1,156,23,10,()=>{});
-        second.Click+=(s,e)=>{if(pressed==null && CloseVoice())ShortcutPopup.ShowFor(second,secondary);};
+        second.Click+=(s,e)=>{if(pressed==null)ShortcutPopup.ShowFor(second,secondary);};
         secondary.SelectedIndexChanged+=(s,e)=>{
             second.Text=secondary.SelectedItem.ToString();page.mouseBinding=secondary.SelectedIndex;page.Preview(secondary.SelectedIndex);
             Changed(false);
@@ -307,8 +304,7 @@ partial class VoiceControl:Form {
             RefreshStartup();
             Activated+=(s,e)=>RefreshStartup();
         }
-        voiceButton=Btn("Voice",70,sky.Height-55,84,40,0,VoiceOptions);
-        voiceButton.AccessibleName="Voice preferences";
+        SetupVoiceModes();
         Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
         saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
             Location=new Point(159,sky.Height-54),Size=new Size(186,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
@@ -332,7 +328,6 @@ partial class VoiceControl:Form {
         });
         copyText.AccessibleName="Copy transcript";clearText.AccessibleName="Clear transcript";
         page.Actions=()=>{
-            if(editingVoice){copyText.Visible=clearText.Visible=false;return;}
             copyText.Left=sky.Width-(page.recording?94:164);
             copyText.Visible=page.Text.Length>0 && !page.choosing && !page.preview;
             clearText.Visible=page.Text.Length>0 && !page.choosing && !page.preview && !page.recording;
@@ -361,9 +356,8 @@ partial class VoiceControl:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Icon=Icon;tray.Text="Voice Control";tray.Visible=true;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open();};
         var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x181818),ForeColor=Color.White,Renderer=new MenuPaint()};
-        LoadVoice();
+        LoadVoice();ShowVoiceMode();
         menu.Items.Add("Settings",null,(s,e)=>Open());
-        menu.Items.Add("Voice preferences",null,(s,e)=>{Open();if(!editingVoice)VoiceOptions();});
         var finish=menu.Items.Add("Stop dictation",null,(s,e)=>FinishToggle());
         var priorText=menu.Items.Add("Review before rewrite",null,(s,e)=>{if(current==null){page.Text=beforeRewrite;Open();}});
         var review=menu.Items.Add("Review last missed dictation",null,(s,e)=>{
@@ -420,13 +414,12 @@ partial class VoiceControl:Form {
         try{File.Delete(file);Changed(false);status.Text="Key removed. Dictation disabled.";}catch{status.Text="Unable to delete the saved settings.";}
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
-        if(editingVoice && !CloseVoice()){e.Cancel=true;quitting=false;return;}
         if(!quitting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideSoft();return;}
         held=false;heldMouse=0;SavePending();Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();notice.Dispose();base.OnFormClosing(e);
     }
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
-        if(!editingVoice && code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
+        if(code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
             int button=Marshal.ReadInt32(p,8)>>16;
             if(msg==(IntPtr)0x20C && button==heldMouse && heldMouse!=0){
                 heldMouse=0;long duration=clock.ElapsedMilliseconds;
@@ -445,7 +438,7 @@ partial class VoiceControl:Form {
         return CallNextHookEx(mouseHook,code,msg,p);
     }
     IntPtr Keyboard(int code,IntPtr msg,IntPtr p){
-        if(!editingVoice && code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
+        if(code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             bool local=Target.GetForegroundWindow()==Handle;
@@ -533,6 +526,7 @@ partial class VoiceControl:Form {
                     if(!f.TestOverlap())return 26;
                     if(!f.TestStartup())return 34;
                     if(!f.CheckPreferences())return 38;
+                    if(!f.CheckVoiceModes())return 92;
                     if(!f.CheckModes())return 39;
                     if(f.ClientSize!=Surface.Fit(Screen.PrimaryScreen.WorkingArea.Size) || f.sky.Canvas.Left!=Surface.Rail || !f.live.enabledLive)return 19;
                     f.UpdateLive(false);if(f.live.enabledLive)return 20;
@@ -562,13 +556,10 @@ partial class VoiceControl:Form {
                             }
                         }
                     }
-                    f.VoiceOptions();
-                    if(!f.editingVoice || f.voicePane==null || !f.CloseVoice() || f.editingVoice)return 94;
-                    if(!f.CheckVoicePane(args.Contains("--preview"),false))return 92;
                     if(args.Contains("--preview")){
                         using(var small=new VoiceControl(true,false,new Size(720,550)))
                         using(var image=new Bitmap(small.sky.Width,small.sky.Height)){
-                            if(!small.CheckVoicePane(true,true))return 93;
+                            if(!small.CheckVoiceModes())return 93;
                             small.Controls.Remove(small.sky);small.sky.DrawToBitmap(image,small.sky.ClientRectangle);image.Save("compact.png");
                             small.sky.Dispose();
                         }
@@ -593,6 +584,7 @@ partial class VoiceControl:Form {
                     f.shortcut.SelectedIndex=0;f.secondary.SelectedIndex=1;
                     f.page.Text=standalone.Transcript;
                     if(f.page.Text!= "Hello world!")return 18;
+                    f.naturalVoice=false;f.ShowVoiceMode();
                     f.page.recording=true;f.page.finishing=false;f.page.elapsedSeconds=12;f.page.mode="Live typing";f.page.energy=.84;
                     f.page.Text="I can pause for a moment, take a breath, and keep speaking. The next words appear as I go.";f.page.FinishAnimation();
                     f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("dictation.png");

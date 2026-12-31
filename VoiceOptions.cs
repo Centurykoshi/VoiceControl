@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
 partial class VoiceControl {
-    bool editingVoice, naturalVoice;
+    bool naturalVoice=true, voiceReadFailed;
     string[] voiceTerms=new string[0];
     static string VoiceFile { get {return Path.Combine(folder,"voice.bin");} }
     internal static string[] Terms(string input){
@@ -20,72 +20,42 @@ partial class VoiceControl {
             string[] data=Decode(File.ReadAllBytes(VoiceFile));
             naturalVoice=data[0]=="Natural";
             voiceTerms=Terms(String.Join("\n",data.Skip(1)));
-        }catch{status.Text="Could not read voice preferences. Check Voice settings.";}
+        }catch{voiceReadFailed=true;status.Text="Could not read voice preferences. Check voice.bin.";}
     }
-    VoicePane voicePane;
-    Soft voiceButton;
-    bool StoreVoice(bool natural,string[] terms){
+
+    Soft naturalButton,smartButton;
+    void SetupVoiceModes(){
+        int middle=sky.Width/2;
+        naturalButton=Btn("Natural",middle-74,6,78,34,8,()=>SetVoiceMode(true));
+        smartButton=Btn("Smart",middle+4,6,70,34,9,()=>SetVoiceMode(false));
+        ShowVoiceMode();
+    }
+    void ShowVoiceMode(){
+        naturalButton.style=naturalVoice?8:9;
+        smartButton.style=naturalVoice?9:8;
+        naturalButton.AccessibleName=naturalVoice?"Natural, selected":"Natural";
+        smartButton.AccessibleName=naturalVoice?"Smart":"Smart, selected";
+        naturalButton.Invalidate();smartButton.Invalidate();
+    }
+    void SetVoiceMode(bool natural){
+        if(natural==naturalVoice)return;
+        if(voiceReadFailed){status.Text="Could not load voice settings. Restart to retry.";return;}
         try{
             Directory.CreateDirectory(folder);
-            WritePrefs(VoiceFile,Encode((natural?"Natural":"Smart")+"\n"+String.Join("\n",terms)));
-            voiceTerms=terms;naturalVoice=natural;return true;
-        }catch{return false;}
+            // Retain older vocabulary locally for downgrade compatibility.
+            WritePrefs(VoiceFile,Encode((natural?"Natural":"Smart")+"\n"+String.Join("\n",voiceTerms)));
+        }catch{status.Text="Could not save dictation mode.";return;}
+        naturalVoice=natural;ShowVoiceMode();
+        if(pressed!=null)status.Text="Mode saved for your next recording.";
     }
-    bool CloseVoice(){
-        if(voicePane==null)return true;
-        if(!voicePane.Save() && MessageBox.Show(this,voicePane.Message+". Discard unsaved changes?",
-            "Voice preferences",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
-            voicePane.words.Focus();return false;
-        }
-        var old=voicePane;voicePane=null;editingVoice=false;
-        sky.Controls.Remove(old);old.Dispose();
-        voiceButton.style=0;voiceButton.Invalidate();
-        page.Actions();sky.Invalidate();voiceButton.Focus();return true;
-    }
-    void VoiceOptions(){
-        if(editingVoice){CloseVoice();return;}
-        if(current!=null || pressed!=null || held || heldMouse!=0){
-            status.Text="Finish dictation before changing Voice settings.";return;
-        }
-        if(recordingKeys)RecordKeys(false);
-        voicePane=new VoicePane(sky,naturalVoice,voiceTerms,StoreVoice,()=>CloseVoice());
-        editingVoice=true;
-        voiceButton.style=8;voiceButton.Invalidate();
-        page.Actions();
-        sky.Controls.Add(voicePane);voicePane.BringToFront();
-        voicePane.SelectNextControl(null,true,true,true,true);
-    }
-    // Offline render checks use a fake store and synthetic terms only.
-    internal bool CheckVoicePane(bool capture,bool compact){
-        bool saved=false;
-        using(var pane=new VoicePane(sky,true,new string[0],(mode,terms)=>{
-            saved=!mode && terms.Length==3;return true;
-        },()=>{})){
-            if(pane.words.Height<72 || pane.words.Bottom>pane.Height-60)return false;
-            pane.words.Text=new string('a',101);
-            if(pane.Save() || !pane.Dirty)return false;
-            pane.SelectMode(false);
-            pane.words.Text="Luma\r\nKoshi\r\nDevanagari\r\nluma";
-            if(!pane.Save() || !saved || pane.Dirty)return false;
-            pane.words.Text="Luma\r\nKoshi\r\nDevanagari";
-            pane.SelectMode(true);
-            pane.Save();
-            using(var panel=new Bitmap(pane.Width,pane.Height)){
-                pane.DrawToBitmap(panel,pane.ClientRectangle);
-                if(capture){
-                    string suffix=compact?"-compact":"";
-                    panel.Save("voice-panel"+suffix+".png");
-                    using(var window=new Bitmap(sky.Width,sky.Height)){
-                        voiceButton.style=8;
-                        sky.DrawToBitmap(window,sky.ClientRectangle);
-                        using(var g=Graphics.FromImage(window))g.DrawImageUnscaled(panel,pane.Location);
-                        window.Save("voice-settings"+suffix+".png");
-                        voiceButton.style=0;
-                    }
-                }
-            }
-        }
-        return true;
+    bool CheckVoiceModes(){
+        string before=page.Text;
+        naturalVoice=false;ShowVoiceMode();
+        if(naturalButton.style!=9 || smartButton.style!=8)return false;
+        naturalVoice=true;ShowVoiceMode();
+        return naturalButton.style==8 && smartButton.style==9 && page.Text==before &&
+            naturalButton.Left>145 && smartButton.Right<sky.Width-80 &&
+            naturalButton.Right<=smartButton.Left && smartButton.Bottom<sky.Canvas.Top;
     }
 }
 
