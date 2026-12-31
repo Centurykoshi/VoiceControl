@@ -328,7 +328,7 @@ partial class Speech {
                 return String.Join(" ",words);
             }
         }catch(OperationCanceledException){throw;}
-        catch{throw new IOException("Local dictation unavailable. Check your Windows speech language pack.");}
+        catch(Exception cause){throw new IOException("Local dictation unavailable. Check your Windows speech language pack.",cause);}
         finally{
             if(wav!=null)Array.Clear(wav,0,wav.Length);
             Array.Clear(pcm.GetBuffer(),0,(int)pcm.Length);
