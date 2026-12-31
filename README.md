@@ -2,25 +2,26 @@
 
 A small, portable Windows dictation tool. Hold a shortcut while speaking or press once to start and again to finish. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.10/VoiceControl.exe)** · **v0.9.10** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.10)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/VoiceControl.exe)** · **v0.9.11** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.11)
 
-[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.10/SHA256SUMS.txt)
+[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/SHA256SUMS.txt)
 
 Use the release download above. The executable in the source tree is an older preview.
 
 Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
-![Voice Control showing Natural mode and three example vocabulary entries](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.10/voice-settings.png)
+![Voice Control with Natural and Smart in the title bar](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/settings.png)
 
-## What's new in v0.9.10
+## What's new in v0.9.11
 
-Open **Voice** at the bottom of Settings or choose **Voice preferences** from the tray. The right pane now shows Voice settings in the same window. Switch between **Natural** and **Smart** to compare the example sentence. Your transcript stays in place behind the pane. Changes save automatically and apply to your next recording. Click **← Dictation** or press **Esc** to return. Switching to another app closes the pane once your preferences are saved. The three terms in the screenshot are examples only.
+Click **Natural** or **Smart** at the top of the window. The underline shows the selected mode. It saves automatically and takes effect on your next recording. Your transcript stays visible.
 
-[See Voice preferences up close](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.10/voice-panel.png) · [See the compact window](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.10/voice-settings-compact.png)
+[View the compact window](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/compact.png)
 
 - **Natural** keeps repetitions, false starts and filler words. This is the default on new installations. Each confirmed phrase is added to the previous ones. Try this first for long, mixed Hindi and English dictation.
 - **Smart** lets Gemini clean up filler words, punctuation and grammar. Existing installations keep Smart on upgrade. Gemini can revise earlier words in the same session. If it changes something you wanted to keep, choose **Review before rewrite** from the tray to see the most recent saved snapshot in the panel. This replaces the panel text, leaves the original app alone and is available only until you quit.
-- **Personal vocabulary** accepts one spelling per line, up to 1,000 terms of 100 characters each. Add names and technical terms in the script you want. Voice Control sends these terms to Google with cloud transcription, including fallback requests. Avoid secrets. Clear the list to stop sharing it. Windows encrypts the preferences in `%LOCALAPPDATA%\Murmur\voice.bin` separately from the API key. Forget key leaves these preferences intact.
+
+If you saved vocabulary in a previous version, those terms stay encrypted locally. This release removes the vocabulary editor and no longer sends those terms to Google.
 
 Live typing uses [Gemini Transcribe Live](https://aistudio.google.com/docs/live-api/live-transcribe) with automatic multilingual detection. When live typing is off or recovery needs a second pass, the app asks Flash-Lite to follow your mode and preserve language switches. Results can differ between models.
 
@@ -95,7 +96,7 @@ If you move or rename the executable, switch startup off before moving it and ba
 - **Local masked-field recognition:** For password fields Windows can identify, use the installed Windows desktop speech recognizer rather than sending their audio to Gemini. This mode is final-only, with no automatic cloud fallback.
 - **Custom art-editor mode:** Photoshop and Clip Studio Paint text layers have a final-only compatibility path that rechecks the foreground window and native focus.
 
-![Live dictation preview](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.10/dictation.png)
+![Live dictation preview](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/dictation.png)
 
 ![Listening indicator](docs/listening.png) ![Speech activity indicator](docs/indicator.png)
 
@@ -169,11 +170,11 @@ $test.ExitCode
 
 The build uses the Windows .NET Framework C# compiler and system libraries. It verifies the executable's icon and enforces an 8 MB executable-size limit. The optional installed System.Speech component is loaded only for the local masked-field path.
 
-The [v0.9.10 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53045705531) run the offline suite on the release executable, check switching views and saving vocabulary, and render both standard and compact layouts with sample text. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests check mixed Hold and Toggle modes, cleared bindings, shortcut recording, old settings migration, encrypted autosave, simulated stream interruption and both shortcut pickers and cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
+The [v0.9.11 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53046602725) run the offline suite on the release executable, check mode selection and title bar spacing, and render both standard and compact layouts with sample text. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests check mixed Hold and Toggle modes, cleared bindings, shortcut recording, old settings migration, encrypted autosave, simulated stream interruption and both shortcut pickers and cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
 
 ## Verify the download
 
-Before running the v0.9.10 executable:
+Before running the v0.9.11 executable:
 
 ```powershell
 Get-FileHash .\VoiceControl.exe -Algorithm SHA256
@@ -182,7 +183,7 @@ Get-FileHash .\VoiceControl.exe -Algorithm SHA256
 Expected SHA-256:
 
 ```
-2E8F14CFDACA291EC3AEBFDB700F47135C5A40C3EAC3694F9308BCF2817CFB87
+5257235C99D7A5F9D54B0A0872C30B34718015788B74AA79A83542DA22CC387F
 ```
 
-[Release source](https://github.com/Centurykoshi/VoiceControl/commit/0d375766572f889ae30fa0a5a3841f5291a81be2)
+[Release source](https://github.com/Centurykoshi/VoiceControl/commit/756c6066d57bfb05737e669d8b9e5e1cfe1ec146)
