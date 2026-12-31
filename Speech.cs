@@ -95,7 +95,11 @@ partial class Speech {
     readonly BlockingCollection<byte[]> queue=new BlockingCollection<byte[]>();
     readonly MemoryStream pcm=new MemoryStream();
     public volatile int Peak;
-    public volatile bool Fallback,Writing;
+    public volatile bool Fallback,Writing,Reconnecting;
+    bool connected;
+    string prefix="";
+    byte[] pendingPacket;
+    volatile bool waitingForModifiers;
     static readonly HttpClient http=new HttpClient{Timeout=TimeSpan.FromSeconds(90)};
     const string Host="generativelanguage.googleapis.com";
     public async Task CaptureAfter(Task closed){
@@ -184,13 +188,26 @@ partial class Speech {
                 }
                 try{
                     if(Touched)Writer.Pause();
-                    if(Target.ModifiersDown())continue;
+                    if(Target.ModifiersDown()){
+                        lock(gate){
+                            if(latest==null){latest=next;prior=before;latestConfirmed=confirmed;}
+                            waitingForModifiers=true;busy=false;
+                        }
+                        return;
+                    }
+                    waitingForModifiers=false;
                     Writing=confirmed?Writer.Update(next):Writer.Draft(next,before);
                 }catch{Writer.Pause();}
             }
         });
     }
     internal Task FlushEdits(){lock(gate)return edits;}
+    internal void ResumeDraft(){
+        if(!waitingForModifiers || Target.ModifiersDown())return;
+        lock(gate){
+            if(!draftsClosed && latest!=null && Writer!=null)ScheduleDraft();
+        }
+    }
     internal async Task<string> Receive(WebSocket ws,CancellationToken ct){
         string result="",completed="";
         bool interim=false,completedTurn=false;
@@ -229,11 +246,11 @@ partial class Speech {
                     interim=false;completedTurn=false;
                     confirmedAt=activity;
                     result=LiveWriter.Join(completed,t.Trim());
-                    Publish(result,ct,true);
+                    Publish(LiveWriter.Append(prefix,result),ct,true);
                 }
             }else if(c.ContainsKey("interimInputTranscription") && c["interimInputTranscription"].ContainsKey("text")){
                 string t=c["interimInputTranscription"]["text"];
-                if(!String.IsNullOrWhiteSpace(t)){interim=true;Publish(LiveWriter.Join(result,t),ct);}
+                if(!String.IsNullOrWhiteSpace(t)){interim=true;Publish(LiveWriter.Append(prefix,LiveWriter.Join(result,t)),ct);}
             }
             if((c.ContainsKey("turnComplete") && c["turnComplete"]) || (c.ContainsKey("generationComplete") && c["generationComplete"])){
                 completedTurn=true;
@@ -259,6 +276,10 @@ partial class Speech {
             }
         }
     }
+    IEnumerable<byte[]> RemainingPackets(CancellationToken ct){
+        if(pendingPacket!=null)yield return pendingPacket;
+        foreach(var frame in Packets(queue,ct))yield return frame;
+    }
     async Task<string> Live(string key){
         using(var ws=new ClientWebSocket())
         using(var time=CancellationTokenSource.CreateLinkedTokenSource(Cancel.Token)){
@@ -268,14 +289,17 @@ partial class Speech {
             await ws.ConnectAsync(new Uri("wss://"+Host+"/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"),ct);
             await Send(ws,@"{""setup"":{""model"":""models/gemini-transcribe-live-1"",""generationConfig"":{""responseModalities"":[""TEXT""]},""inputAudioTranscription"":{""languageCodes"":[],""mode"":""SMART""}}}",ct);
             if(!(await Read(ws,ct)).ContainsKey("setupComplete"))throw new WebSocketException();
+            connected=true;Reconnecting=false;
             time.CancelAfter(Timeout.Infinite);
             var read=Receive(ws,ct);
             Exception sendError=null;
             try{
-                foreach(byte[] frame in Packets(queue,ct)){
-                    if(read.IsFaulted) return await read;
+                foreach(byte[] frame in RemainingPackets(ct)){
+                    pendingPacket=frame;
+                    if(read.IsCompleted) return await read;
                     time.CancelAfter(5000);
                     await Send(ws,@"{""realtimeInput"":{""audio"":{""mimeType"":""audio/pcm;rate=16000"",""data"":"""+Convert.ToBase64String(frame)+@"""}}}",ct);
+                    pendingPacket=null;
                 }
                 // Finish short utterances without extending actual microphone capture.
                 time.CancelAfter(10000);
@@ -371,9 +395,24 @@ partial class Speech {
             while(queue.TryTake(out frame))Array.Clear(frame,0,frame.Length);
         }
     }
+    // Retry a dropped, established stream once. Capture and the editor stay
+    // alive independently. The normal full-audio recovery covers the gap.
+    internal async Task<string> StreamWithRecovery(Func<Task<string>> connect){
+        try{return await connect().ConfigureAwait(false);}
+        catch(Exception){Cancel.Token.ThrowIfCancellationRequested();}
+        if(connected && !Stop.WaitOne(0) && !queue.IsAddingCompleted){
+            prefix=Transcript;Reconnecting=true;
+            try{
+                await Task.Delay(250,Cancel.Token).ConfigureAwait(false);
+                if(!Stop.WaitOne(0))await connect().ConfigureAwait(false);
+            }catch(Exception){Cancel.Token.ThrowIfCancellationRequested();}
+            finally{Reconnecting=false;}
+        }
+        Fallback=true;return null;
+    }
     public async Task<string> Run(string key,Task capture,bool live){
         string text=null;
-        if(live)try{text=await Live(key);}catch(Exception){Fallback=true;}
+        if(live)text=await StreamWithRecovery(()=>Live(key));
         keepQueue=false;
         byte[] unused;
         while(queue.TryTake(out unused)){}

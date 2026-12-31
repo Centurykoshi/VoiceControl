@@ -240,7 +240,7 @@ partial class VoiceControl:Form {
         reveal.LostFocus+=(s,e)=>secret.UseSystemPasswordChar=true;
         Deactivate+=(s,e)=>secret.UseSystemPasswordChar=true;
         secret.TextChanged+=(s,e)=>{
-            trialKey=secret.Text.Trim();
+            trialKey=secret.Text.Trim();Changed(true);
             sky.ready=key!="" && trialKey==key;
             sky.Invalidate();
         };
@@ -251,12 +251,17 @@ partial class VoiceControl:Form {
         forget.Click+=(s,e)=>forget.Visible=false;
         shortcut.Items.Add("Caps Lock");for(int i=1;i<=24;i++)shortcut.Items.Add("F"+i);
         shortcut.SelectedIndex=0;
-        var picker=Btn("Caps Lock",238,sky.Row(0)-15,98,30,2,()=>{});
-        picker.Click+=(s,e)=>ShortcutPopup.ShowFor(picker,shortcut);
+        picker=Btn("Caps Lock",238,sky.Row(0)-15,98,30,7,()=>RecordKeys(!recordingKeys));
+        picker.LostFocus+=(s,e)=>{if(recordingKeys)RecordKeys(false);};
+        Deactivate+=(s,e)=>{if(recordingKeys)RecordKeys(false);};
+        picker.MouseUp+=(s,e)=>{
+            if(e.Button!=MouseButtons.Right)return;
+            RecordKeys(false);
+            if(modifiers!=0 || (previewKey!=20 && (previewKey<112 || previewKey>135)))shortcut.SelectedIndex=-1;
+            ShortcutPopup.ShowFor(picker,shortcut);
+        };
         shortcut.SelectedIndexChanged+=(s,e)=>{
-            sky.shortcut=picker.Text=shortcut.SelectedItem.ToString();page.Preview(0);
-            previewKey=shortcut.SelectedIndex==0?20:111+shortcut.SelectedIndex;
-            sky.Invalidate();
+            if(shortcut.SelectedIndex>=0){DescribeKey(shortcut.SelectedIndex==0?20:111+shortcut.SelectedIndex,0);Changed(false);}
         };
         secondary.Items.AddRange(new object[]{"Off","Mouse 4","Mouse 5"});
         secondary.SelectedIndex=0;
@@ -264,13 +269,12 @@ partial class VoiceControl:Form {
         second.Click+=(s,e)=>ShortcutPopup.ShowFor(second,secondary);
         secondary.SelectedIndexChanged+=(s,e)=>{
             second.Text=secondary.SelectedItem.ToString();page.Preview(secondary.SelectedIndex);
-            if(!test && mouseCallback!=null && secondary.SelectedIndex>0 && mouseHook==IntPtr.Zero)
-                mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
+            Changed(false);
             sky.Invalidate();
         };
         second.AccessibleName="Secondary shortcut";
         picker.AccessibleName="Hold shortcut";
-        live=Btn("",292,sky.Row(2)-16,46,33,3,()=>UpdateLive(!live.enabledLive));
+        live=Btn("",292,sky.Row(2)-16,46,33,3,()=>{UpdateLive(!live.enabledLive);Changed(false);});
         UpdateLive(true);
         status=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xaaaab1),Location=new Point(43,sky.Height-103),Size=new Size(307,34),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
         startup=Btn("",292,sky.Row(3)-16,46,33,3,()=>ToggleStartup(test));
@@ -280,7 +284,11 @@ partial class VoiceControl:Form {
             Activated+=(s,e)=>RefreshStartup();
         }
         Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
-        AcceptButton=Btn("Save & hide",226,sky.Height-55,124,40,1,Save);
+        saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
+            Location=new Point(159,sky.Height-54),Size=new Size(186,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
+        sky.Controls.Add(saveState);
+        persistTimer.Tick+=(s,e)=>SavePending();
+        Disposed+=(s,e)=>persistTimer.Dispose();
 
         sky.MouseClick+=(s,e)=>{
             if(e.Button==MouseButtons.Left && new Rectangle(19,sky.Row(2)-sky.Pitch/2,270,sky.Pitch).Contains(e.Location))
@@ -341,9 +349,13 @@ partial class VoiceControl:Form {
             if(hook==IntPtr.Zero){status.Text="Could not register the shortcut. Restart Voice Control.";return;}
             try{
                 if(File.Exists(file)){
-                    var a=Decode(File.ReadAllBytes(file));UpdateLive(bool.Parse(a[1]));shortcut.SelectedIndex=int.Parse(a[0]);secondary.SelectedIndex=a.Length>3?int.Parse(a[3]):0;secret.Text=a[2];if(Apply()){Hide();EndTransition();}
+                    var a=Decode(File.ReadAllBytes(file));
+                    int k,m;ReadKeys(a,out k,out m);UpdateLive(bool.Parse(a[1]));
+                    secondary.SelectedIndex=a.Length>3?int.Parse(a[3]):0;DescribeKey(k,m);
+                    secret.Text=a[2];if(Apply() && key.Length>0){Hide();EndTransition();}
                 }
             }catch{status.Text="Could not load settings. Enter your key again.";}
+            finally{loaded=true;}
         };
         if(atLogon){
             var handle=Handle;
@@ -357,9 +369,10 @@ partial class VoiceControl:Form {
             mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
             if(mouseHook==IntPtr.Zero){status.Text="Mouse shortcut unavailable. Choose Off to continue.";return false;}
         }
+        string nextKey=ValidKey(trialKey)?trialKey:key;
         if(persist){
             try{
-                File.WriteAllBytes(file,Encode(shortcut.SelectedIndex+"\n"+live.enabledLive+"\n"+secret.Text.Trim()+"\n"+secondary.SelectedIndex));
+                WritePrefs(file,Encode(Payload(previewKey,modifiers,live.enabledLive,nextKey,secondary.SelectedIndex)));
             }catch{
                 if(mouseButton==0 && mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}
                 throw;
@@ -367,27 +380,17 @@ partial class VoiceControl:Form {
         }
         mouseButton=secondary.SelectedIndex;
         if(mouseButton==0 && mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}
-        key=trialKey;vk=previewKey;liveSaved=live.enabledLive;sky.ready=true;sky.Invalidate();
-        status.Text="Audio goes to Google. Esc stops dictation.";
+        key=nextKey;vk=previewKey;liveSaved=live.enabledLive;sky.ready=key.Length>0 && key==trialKey;sky.Invalidate();
+        if(trialKey!=key)status.Text="Incomplete key. Your saved key is unchanged. Use Forget key to remove it.";
         return true;
-    }
-    void Save(){
-        if(held || heldMouse!=0 || mode==Motion.Mode.Leave || current!=null || hook==IntPtr.Zero)return;
-        var k=secret.Text.Trim();
-        if(!ValidKey(k)){status.Text="Enter a valid Gemini API key.";return;}
-        try{
-            Directory.CreateDirectory(folder);
-            if(!Apply(true))return;
-            forget.Visible=true;ActiveControl=null;HideSoft();
-        }catch{status.Text="Could not save encrypted settings.";}
     }
     void Forget(){
         Abort();key="";secret.Clear();page.Text="";recovered="";
-        try{File.Delete(file);status.Text="Key removed. Dictation disabled.";}catch{status.Text="Unable to delete the saved settings.";}
+        try{File.Delete(file);Changed(false);status.Text="Key removed. Dictation disabled.";}catch{status.Text="Unable to delete the saved settings.";}
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
         if(!quitting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideSoft();return;}
-        Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();notice.Dispose();base.OnFormClosing(e);
+        held=false;heldMouse=0;SavePending();Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();notice.Dispose();base.OnFormClosing(e);
     }
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
@@ -400,7 +403,7 @@ partial class VoiceControl:Form {
             }
             bool local=Target.GetForegroundWindow()==Handle;
             int bound=local?secondary.SelectedIndex:mouseButton;
-            if(msg==(IntPtr)0x20B && button==bound && bound!=0 && (local?trialKey.Length>0 && !CredentialEntryActive:key.Length>0) &&
+            if(msg==(IntPtr)0x20B && !recordingKeys && button==bound && bound!=0 && (local?ValidKey(trialKey) && !CredentialEntryActive:key.Length>0) &&
                     !held && heldMouse==0){
                 heldMouse=button;var win=Target.GetForegroundWindow();clock.Restart();
                 BeginInvoke((Action)(()=>BeginSession(win)));
@@ -413,21 +416,29 @@ partial class VoiceControl:Form {
         if(code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
-            if(k==27 && current!=null && !up){Abort();return (IntPtr)1;}
-            if(current!=null && k!=vk && !up && k!=27 && !Target.Modifier(k) && !(k>=173 && k<=175))
-                foreach(var t in pending)if(!t.panel)t.audio.Touched=true;
             bool local=Target.GetForegroundWindow()==Handle;
-            if(local && !CredentialEntryActive && !held && k==previewKey && trialKey.Length==0 && !up)
+            if((capturedKey==k || (local && recordingKeys)) && CaptureKey(k,up))return (IntPtr)1;
+            if(k==27 && current!=null && !up){Abort();return (IntPtr)1;}
+            bool chord=k==(local?previewKey:vk) && DownMods()==modifiers;
+            bool matches=held?k==heldKey:(!up && chord && (local?ValidKey(trialKey) && !CredentialEntryActive:key.Length>0));
+            if(!matches && !up && !Target.Modifier(k) && !(k>=173 && k<=175)){
+                if(current!=null)foreach(var t in pending)if(!t.panel)t.audio.Touched=true;
+                BreakPhrase();
+            }
+            if(local && chord && !CredentialEntryActive && !held && !ValidKey(trialKey) && !up)
                 BeginInvoke((Action)(()=>status.Text="Paste your Gemini API key to try dictation."));
-            if(!up && k!=vk && k!=previewKey && !Target.Modifier(k) && !(k>=173 && k<=175))BreakPhrase();
-            bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0 && !CredentialEntryActive:key.Length>0));
             if(matches){
                 if(!up && !held && heldMouse==0){
-                    held=true;heldKey=k;var win=Target.GetForegroundWindow();clock.Restart();
+                    held=true;heldKey=k;heldMods=modifiers;
+                    // A consumed chord must not open Start or the Alt menu on modifier release.
+                    if((heldMods&(Win|Alt))!=0){
+                        keybd_event(0xE8,0,0,UIntPtr.Zero);keybd_event(0xE8,0,2,UIntPtr.Zero);
+                    }
+                    var win=Target.GetForegroundWindow();clock.Restart();
                     BeginInvoke((Action)(()=>BeginSession(win)));
                 }else if(up && held){
-                    held=false;long elapsed=clock.ElapsedMilliseconds;
-                    BeginInvoke((Action)(()=>Release(elapsed)));
+                    held=false;long elapsed=clock.ElapsedMilliseconds;bool tapCaps=heldMods==0 && heldKey==20;
+                    BeginInvoke((Action)(()=>Release(elapsed,tapCaps)));
                 }
                 return (IntPtr)1;
             }
@@ -488,6 +499,7 @@ partial class VoiceControl:Form {
                     if(!f.CheckCredentialCaptureGuard())return 32;
                     if(!f.TestOverlap())return 26;
                     if(!f.TestStartup())return 34;
+                    if(!f.CheckPreferences())return 38;
                     if(f.ClientSize!=Surface.Fit(Screen.PrimaryScreen.WorkingArea.Size) || f.sky.Canvas.Left!=Surface.Rail || !f.live.enabledLive)return 19;
                     f.UpdateLive(false);if(f.live.enabledLive)return 20;
                     f.UpdateLive(true);
@@ -528,6 +540,8 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(args.Contains("--preview"))using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.Controls.Remove(f.sky);f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("settings.png");
+                    f.RecordKeys(true);f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("record.png");
+                    f.RecordKeys(false);f.DescribeKey(82,Win);f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("custom.png");f.DescribeKey(20,0);
                     f.secret.Text="preview-only-dummy";f.sky.ready=true;f.secondary.SelectedIndex=1;
                     foreach(Control c in f.sky.Controls)if(c.Text=="Forget key")c.Visible=true;
                     f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("configured.png");

@@ -42,7 +42,7 @@ partial class VoiceControl {
     void BreakPhrase(){lastTarget=null;lastPanel=false;sinceOutput.Reset();}
     Task micClosed=Task.FromResult(true);
     void BeginSession(IntPtr win){
-        if(pressed!=null || quitting)return;
+        if(pressed!=null || quitting || recordingKeys)return;
         bool local=win==Handle;
         // Never open the microphone for dictation into our API credential field.
         if(local && CredentialEntryActive)return;
@@ -69,6 +69,7 @@ partial class VoiceControl {
         var t=current;
         if(t==null || !t.started)return;
         var audio=t.audio;
+        audio.ResumeDraft();
         if(t.mirror && !audio.Cancel.IsCancellationRequested && audio.Transcript.Length>0){
             string prefix=t.prefix;
             if(t.panel && t.previous!=null && t.previous.panel)
@@ -82,7 +83,7 @@ partial class VoiceControl {
         page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
         bool blocked=audio.Touched || (audio.Writer!=null && audio.Writer.Blocked);
         bool onRelease=!t.live || audio.Fallback || (t.target!=null && t.target.FinalOnly);
-        page.mode=blocked?"Recording":onRelease?"On release":audio.Transcript.Length>0?"Live typing":"Listening";
+        page.mode=blocked?"Recording":audio.Reconnecting?"Reconnecting":onRelease?"On release":audio.Transcript.Length>0?"Live typing":"Listening";
         badge.state=page.finishing?"Finishing…":page.mode;
     }
     void Release(long elapsed,bool keyboard=true){

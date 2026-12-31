@@ -16,6 +16,7 @@ sealed class Transcript : IDisposable {
     string lastLabel="";
     readonly System.Diagnostics.Stopwatch reveal=new System.Diagnostics.Stopwatch();
     int changed;
+    public bool choosing;public string chord="";
     public Action Actions;
     public int elapsedSeconds;
     public string mode="Listening";
@@ -51,7 +52,7 @@ sealed class Transcript : IDisposable {
     public void Draw(Graphics g,Rectangle bounds,string shortcut,double time){
         int cx=bounds.Left+bounds.Width/2,cy=bounds.Top+bounds.Height/2;
         int width=bounds.Width-(bounds.Width<420?42:80);
-        string label=recording?(finishing?"Finishing":mode):"Transcript";
+        string label=choosing?"Shortcut":recording?(finishing?"Finishing":mode):"Transcript";
         if(lastLabel!=label){lastLabel=label;changeMode.Restart();}
         double pulse=recording && !finishing?.5+.5*Math.Sin(time*4):0;
         if(recording)using(var ring=new SolidBrush(Color.FromArgb((int)(22+24*pulse),204,191,250)))
@@ -61,6 +62,17 @@ sealed class Transcript : IDisposable {
         Art.Txt(g,label,bounds.Left+36,bounds.Top+25+(int)(3*(1-ease)),14,Soft.Mix(0xbcbacd,0xe3e1ee,ease),true);
         if(recording)Art.Txt(g,(elapsedSeconds/60).ToString("00")+":"+(elapsedSeconds%60).ToString("00"),bounds.Left+128,bounds.Top+26,13,0xc3bfd7);
         bool empty=value.Length==0;
+        if(choosing){
+            using(var align=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
+            using(var ink=new SolidBrush(Art.C(0xf0edf9)))
+            using(var minor=new Font("Segoe UI",13,GraphicsUnit.Pixel)){
+                g.DrawString(chord.Length==0?"Press your shortcut":chord+" + ...",prompt,ink,cx,cy-31,align);
+                ink.Color=Art.C(0xbdb8cf);
+                g.DrawString("Try Win + R or Ctrl + Shift + D",minor,ink,cx,cy+7,align);
+                g.DrawString("Esc to cancel",minor,ink,cx,cy+35,align);
+            }
+            return;
+        }
         if(!recording && (empty || preview)){
             GlassWave.Draw(g,bounds,secondary==0?shortcut:"Mouse "+(secondary+3),time);
             return;
@@ -97,8 +109,9 @@ sealed class Transcript : IDisposable {
         }
         if(recording){
             double power=finishing?0:energy;
-            Art.Glass(g,cx-49,bounds.Bottom-58,98,32,15,0x58546d);
-            Art.Wave(g,cx,bounds.Bottom-42,time,power);
+            var state=g.Save();
+            g.TranslateTransform(cx,bounds.Bottom-42);g.ScaleTransform(.68f,.68f);
+            Art.Wave(g,0,0,time,power);g.Restore(state);
         }
         if(!empty && !recording){
             using(var align=new StringFormat{Alignment=StringAlignment.Center})

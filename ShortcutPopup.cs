@@ -14,7 +14,7 @@ sealed class ShortcutPopup:UserControl {
     public ShortcutPopup(ComboBox source){
         choices=source;keys=source.Items.Count==25;
         DoubleBuffered=true;TabStop=true;BackColor=Art.C(0x202029);
-        cursor=source.SelectedIndex;
+        cursor=Math.Max(0,source.SelectedIndex);
         AccessibleName=keys?"Choose keyboard shortcut":"Choose mouse shortcut";
         Size=keys?new Size(256,184):new Size(126,114);
         cells=new Rectangle[choices.Items.Count];

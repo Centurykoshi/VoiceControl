@@ -10,7 +10,7 @@ sealed class Surface : Panel {
     public string shortcut="Caps Lock";
     readonly Bitmap paper;
     readonly PointF[] stars=new PointF[345];
-    readonly Timer timer=new Timer{Interval=40};
+    readonly Timer timer=new Timer{Interval=20};
     PointF pointer=new PointF(-200,-200);
     readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
 
@@ -58,7 +58,7 @@ sealed class Surface : Panel {
             Art.Txt(g,"Settings",22,66,24,0xf4f4fa,true);
             Art.Txt(g,"Gemini API key",23,115,13,0xe7e6ef,true);
             string[] names={"Keyboard","Mouse","Live typing","Launch with Windows"};
-            string[] tips={"Hold to speak, release to finish","Optional second shortcut","Show words as you speak","Start in the tray at sign-in"};
+            string[] tips={"Click to change","Optional second shortcut","Show words as you speak","Start in the tray at sign-in"};
             for(int i=0;i<4;i++){
                 int y=Row(i);
                 if(i%2==0){
@@ -85,7 +85,7 @@ sealed class Surface : Panel {
             if(!ClientRectangle.Contains(p))p=new Point(-200,-200);
             if(p.X<0 || pointer.X<0)pointer=p;
             else pointer=new PointF(pointer.X+(p.X-pointer.X)*.38f,pointer.Y+(p.Y-pointer.Y)*.38f);
-            timer.Interval=page.recording?32:page.Text.Length>0 && !page.preview?60:45;
+            timer.Interval=page.recording || page.choosing?16:page.Text.Length>0 && !page.preview?35:24;
             Invalidate(Canvas);
         };
         VisibleChanged+=(s,e)=>RefreshMotion();

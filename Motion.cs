@@ -67,7 +67,7 @@ partial class VoiceControl {
         }
         return true;
     }
-    void HideSoft(){Transition(Motion.Mode.Leave);}
+    void HideSoft(){if(recordingKeys)RecordKeys(false);SavePending();Transition(Motion.Mode.Leave);}
     void Open(){
         EndTransition();
         if(!Visible){
@@ -86,6 +86,7 @@ partial class VoiceControl {
         base.WndProc(ref m);
     }
 }
+
 
 
 

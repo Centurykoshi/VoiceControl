@@ -57,6 +57,7 @@ class FakeStream : WebSocket {
 
 static class Checks {
     public static bool CatchUp(){
+        if(!Speech.TestReconnect())return false;
         var speech=new Speech();
         string field="";
         speech.Publish("Next phrase wor",CancellationToken.None);
@@ -178,6 +179,37 @@ static class Checks {
             var offscreen=new System.Drawing.Point(-11000,-11000);
             return badge.Present(offscreen,0) && note.Present(offscreen,0);
         }
+    }
+}
+
+partial class Speech {
+    internal static bool TestReconnect(){
+        var speech=new Speech();
+        int calls=0;
+        string typed="";
+        speech.Attach(new LiveWriter((old,text)=>{typed+=text;return old=="";}));
+        var job=speech.StreamWithRecovery(()=>{
+            calls++;
+            if(calls==1){
+                speech.connected=true;
+                speech.Publish("Before",CancellationToken.None,true);
+                speech.pendingPacket=new byte[]{1};
+                speech.queue.Add(new byte[]{2});
+                throw new WebSocketException();
+            }
+            speech.queue.CompleteAdding();
+            var frames=new List<byte[]>(speech.RemainingPackets(CancellationToken.None));
+            if(frames.Count!=2 || frames[0][0]!=1 || frames[1][0]!=2)throw new Exception();
+            var stream=new FakeStream();
+            stream.Turns("after");
+            speech.EndInput();
+            return speech.Receive(stream,CancellationToken.None);
+        });
+        if(!job.Wait(4000) || !speech.FlushEdits().Wait(1000) || calls!=2 || typed!="Before after" ||
+            speech.Stop.WaitOne(0) || !speech.Fallback || speech.Reconnecting)return false;
+        speech.Stop.Set();
+        speech.StreamWithRecovery(()=>{calls++;throw new WebSocketException();}).Wait();
+        return calls==3;
     }
 }
 
