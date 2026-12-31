@@ -1,61 +1,77 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 
-// Each row samples a widening slice of the same light field.
-// The falloff and the violet-to-ivory colour ramp are time independent.
-sealed class Rays:IDisposable {
-    const int W=432,H=135,N=2048;
-    readonly int[] rgba=new int[W*H],ramp=new int[1024];
-    readonly float[] field=new float[N],mist=new float[W*H],fade=new float[H];
-    readonly ushort[] angle=new ushort[W*H];
+// Cache the nebula and its fine contour lines. Only stars and the orb move.
+sealed class Rays : IDisposable {
+    const int W=432, H=135;
+    readonly Bitmap sky=new Bitmap(W,H,PixelFormat.Format32bppPArgb);
     public readonly Bitmap Image=new Bitmap(W,H,PixelFormat.Format32bppPArgb);
-    static double Bell(double x){return Math.Exp(-x*x);}
+    struct Star { public double x,y,speed,phase; }
+    readonly Star[] stars=new Star[235];
     public Rays(){
-        int[] colors={0x14111f,0x241a3b,0x3b2463,0x583590,0x7650bd,0x986ddd,0xb490f9,0xd1b6ff,0xeee0ff,0xfff7ff};
-        for(int i=0;i<ramp.Length;i++){
-            double t=9*i/1023.0;int j=Math.Min(8,(int)t);
-            ramp[i]=Soft.Mix(colors[j],colors[j+1],t-j);
+        var random=new Random(19);
+        for(int i=0;i<stars.Length;i++)
+            stars[i]=new Star{x=random.NextDouble()*W,y=random.NextDouble()*H,
+                speed=2+random.NextDouble()*8,phase=random.NextDouble()*6.28};
+        using(var g=Graphics.FromImage(sky)){
+            g.Clear(Art.C(Art.Space));
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            Art.Halo(g,312,8,234,124,0x473276,150);
+            Art.Halo(g,59,53,113,84,0x473f9a,110);
+            Art.Halo(g,370,68,108,62,0x596dd7,80);
+            for(int i=0;i<42;i++){
+                using(var p=new Pen(Color.FromArgb(16+(int)(36*Math.Exp(-Math.Pow((i-21)/5.0,2))),193,182,255),.65f))
+                    g.DrawBezier(p,145+i*3,134,280,76-i*3,347,145-i,462,5-i*2);
+            }
+            using(var fade=new LinearGradientBrush(new Rectangle(0,77,W,57),
+                    Color.FromArgb(0,Art.C(Art.Space)),Art.C(Art.Space),90f))
+                g.FillRectangle(fade,0,77,W,57);
+            using(var p=new Pen(Art.C(Art.Space)))g.DrawLine(p,0,134,W,134);
         }
-        for(int y=0;y<H;y++){
-            double v=1-y/(double)(H-1);
-            fade[y]=(float)(v*v*(2-v));
-            for(int x=0;x<W;x++){
-                int i=y*W+x;
-                angle[i]=(ushort)Math.Round(1024+240*(x-350.0)/(y+90));
-                mist[i]=(float)(.09*Bell((x-94)/220.0)+.33*Bell((x-293+y*.38)/114.0)+.32*Bell((x-306)/62.0)*Math.Exp(-y/21.0));
+        Render(0,Point.Empty);
+    }
+    public void Render(double seconds,Point pointer){
+        using(var g=Graphics.FromImage(Image))
+        using(var brush=new SolidBrush(Color.White)){
+            g.DrawImageUnscaled(sky,0,0);
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            foreach(var s in stars){
+                double y=(s.y+seconds*s.speed)%H;
+                double x=s.x+5*Math.Sin(seconds*.42+s.phase);
+                double dx=x-pointer.X,dy=y-pointer.Y;
+                double push=pointer.IsEmpty?0:Math.Max(0,1-Math.Sqrt(dx*dx+dy*dy)/68);
+                x+=dx*push*.72;y+=dy*push*.72;
+                double fade=Motion.Clamp((128-y)/45)*Motion.Clamp(y/9);
+                double light=.55+.26*Math.Sin(seconds*1.4+s.phase)+push;
+                brush.Color=Color.FromArgb((int)(235*fade*Motion.Clamp(light)),225,224,255);
+                float d=(float)(.35+s.speed*.15+push);
+                g.FillEllipse(brush,(float)x,(float)y,d,d);
+            }
+            Orb(g,56,54,25,seconds,0,pointer);
+        }
+    }
+    public static void Orb(Graphics g,int cx,int cy,int r,double t,double energy,Point pointer){
+        Art.Halo(g,cx,cy,r*2,r*2,0x8270ff,100+(int)(energy*70));
+        Art.Halo(g,cx-r/3,cy-r/3,r,r,0x78dfff,92);
+        using(var brush=new SolidBrush(Color.White)){
+            int count=r>16?680:154;
+            double a=t*.54,ca=Math.Cos(a),sa=Math.Sin(a);
+            for(int i=0;i<count;i++){
+                double z=2.0*i/count-1,lat=Math.Sqrt(1-z*z),angle=i*2.39996323;
+                double u=Math.Cos(angle)*lat,v=Math.Sin(angle)*lat;
+                double depth=z*ca-u*sa;
+                double scale=r*(.91+.07*Math.Sin(6*v+t*2+depth*3)+energy*.09);
+                double x=cx+(u*ca+z*sa)*scale,y=cy+v*scale;
+                double dx=x-pointer.X,dy=y-pointer.Y;
+                double scatter=pointer.IsEmpty?0:Motion.Clamp(1-(dx*dx+dy*dy)/360);
+                x+=scatter*dx;y+=scatter*dy;
+                brush.Color=Color.FromArgb((int)(160+90*depth), (int)(200+46*v), (int)(211-36*v),255);
+                float d=(float)(1.23+.48*depth+scatter*.6);
+                g.FillEllipse(brush,(float)x,(float)y,d,d);
             }
         }
-        Render(0);
     }
-    void Ray(double slope,double spread,double weight){
-        double mid=1024+240*slope,width=spread*240;
-        int end=Math.Min(N,(int)(mid+width*3)+1);
-        for(int i=Math.Max(0,(int)(mid-width*3));i<end;i++)
-            field[i]+=(float)(weight*Bell((i-mid)/width));
-    }
-    public void Render(double seconds){
-        double t=seconds*Math.PI/4, a=Math.Sin(t),b=Math.Sin(t+.9),c=Math.Cos(t*2+.3);
-        Array.Clear(field,0,N);
-        Ray(-1.46+.16*a,.19,.17+.06*b);
-        Ray(-1.14+.10*b,.075,.23+.04*c);
-        Ray(-.98+.11*b,.036,.08);
-        Ray(-.78+.12*a,.135,.36+.08*c);
-        Ray(-.68+.10*a,.039,.12);
-        Ray(-.45+.075*b,.18,.27-.08*a);
-        Ray(-.31+.092*b,.062,.35-.06*c);
-        Ray(-.22+.08*b,.022,.08);
-        Ray(-.06+.10*a,.11,.30+.07*b);
-        Ray(.16+.09*c,.054,.15);
-        Ray(.32+.09*c,.12,.11);
-        for(int y=0,i=0;y<H;y++){
-            float scale=fade[y]*890;
-            for(int x=0;x<W;x++,i++)
-                rgba[i]=ramp[Math.Min(1023,(int)(scale*(mist[i]+field[angle[i]])))];
-        }
-        var data=Image.LockBits(new Rectangle(0,0,W,H),ImageLockMode.WriteOnly,Image.PixelFormat);
-        try{Marshal.Copy(rgba,0,data.Scan0,rgba.Length);}finally{Image.UnlockBits(data);}
-    }
-    public void Dispose(){Image.Dispose();}
+    public void Dispose(){sky.Dispose();Image.Dispose();}
 }

@@ -1,0 +1,29 @@
+name: Windows voice preview
+on:
+  push:
+    branches: [preview/space-orb]
+    paths: ['*.cs', 'build.ps1', '.github/workflows/space-preview.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and check native windows
+        shell: powershell
+        run: |
+          .\build.ps1
+          $test = Start-Process .\VoiceControl.exe -ArgumentList '--test --preview' -Wait -PassThru
+          if ($test.ExitCode -ne 0) {throw "Offline test failed with exit code $($test.ExitCode)"}
+          Copy-Item settings.png docs/voice-control.png
+          Copy-Item indicator.png docs/indicator.png
+          (Get-FileHash .\VoiceControl.exe).Hash | Set-Content -Encoding ascii docs/preview-sha256.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f VoiceControl.exe docs/voice-control.png docs/indicator.png docs/preview-sha256.txt
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {exit 0}
+          git commit -m "Refresh tested Windows preview and native screenshots"
+          git push origin HEAD:preview/space-orb
