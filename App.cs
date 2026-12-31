@@ -321,11 +321,12 @@ partial class VoiceControl:Form {
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             if(k==27 && current!=null && !up){Abort();return (IntPtr)1;}
-            if(current!=null && k!=vk && k!=previewKey && !up && k!=27)
+            if(current!=null && k!=vk && !up && k!=27)
                 foreach(var t in pending)if(!t.panel)t.audio.Touched=true;
             bool local=Target.GetForegroundWindow()==Handle;
             if(local && !held && k==previewKey && trialKey.Length==0 && !up)
                 BeginInvoke((Action)(()=>status.Text="Paste your Gemini API key to try dictation."));
+            if(!up && k!=vk && k!=previewKey)BreakPhrase();
             bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0:key.Length>0));
             if(matches){
                 if(!up && !held && heldMouse==0){

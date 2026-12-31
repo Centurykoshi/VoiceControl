@@ -121,6 +121,7 @@ sealed class Devices : IDisposable {
                     double rim=Math.Pow(1-facing,4);
                     int light=(int)(22+38*diffuse+33*shine+53*rim);
                     if(a< -1.02)light=(int)(light*.62);
+                    light+= (int)(15*Math.Pow(Math.Max(0, y/118.0),3));
                     if((y< -19 && Math.Abs(p.x)<1.5) || (Math.Abs(y+19)<1.1 && Math.Abs(a)<1.02) || Math.Abs(Math.Abs(a)-1.02)<.012)light=12;
                     Color color=Color.FromArgb(light,light,light+Math.Min(12,light/7));
                     if(a< -1.09 && a> -1.37 && y>=-63 && y<=12){
@@ -133,11 +134,11 @@ sealed class Devices : IDisposable {
                 }
             }
             g.SmoothingMode=SmoothingMode.AntiAlias;
-            var wheel=Shell(-68,0).Screen();
-            g.TranslateTransform(wheel.X,wheel.Y-4);g.RotateTransform(-39);
-            Art.Box(g,-10,-20,20,40,9,0x121216,0x070709,0x71717a);
-            Art.Box(g,-6,-16,12,32,5,0x595962,0x292932,0x81818b);
-            for(int k=-12;k<=12;k+=3)g.DrawLine(Pens.Black,-5,k,5,k);
+            var wheel=Shell(-50,0).Screen();
+            g.TranslateTransform(wheel.X,wheel.Y+1);g.RotateTransform(-42);
+            Art.Box(g,-9,-15,18,30,8,0x121216,0x070709,0x71717a);
+            Art.Box(g,-6,-12,12,24,5,0x595962,0x292932,0x81818b);
+            for(int k=-9;k<=9;k+=3)g.DrawLine(Pens.Black,-5,k,5,k);
         }
     }
 }

@@ -12,7 +12,8 @@ sealed class Take {
     public Task capture;
     public Task<Target> destination;
     public Target target;
-    public string key,result="";
+    public string key,result="",prefix="";
+    public Target recent;
     public bool panel,mirror,live,started,inserted;
     public Rectangle area;
     public IntPtr window;
@@ -32,6 +33,11 @@ partial class VoiceControl {
     readonly List<Take> pending=new List<Take>();
     Take current {get{return pending.Count==0?null:pending[pending.Count-1];}}
     Take pressed;
+    readonly System.Diagnostics.Stopwatch sinceOutput=new System.Diagnostics.Stopwatch();
+    Target lastTarget;
+    bool lastPanel;
+    // Store just the editor identity between holds. Never retain a microphone session.
+    void BreakPhrase(){lastTarget=null;lastPanel=false;sinceOutput.Reset();}
     Task micClosed=Task.FromResult(true);
     void BeginSession(IntPtr win){
         if(pressed!=null || quitting)return;
@@ -41,6 +47,10 @@ partial class VoiceControl {
         var take=new Take{panel=local,window=win,key=local?trialKey:key,live=local?live.enabledLive:liveSaved,
             mirror=local || (Visible && WindowState!=FormWindowState.Minimized),
             area=Screen.FromHandle(win).WorkingArea,previous=current};
+        if(current==null && sinceOutput.IsRunning && sinceOutput.ElapsedMilliseconds<1800){
+            if(local && lastPanel)take.prefix=page.Text;
+            if(!local)take.recent=lastTarget;
+        }
         // Wait only for waveInClose, never for the previous network response.
         take.capture=fakeCapture!=null?fakeCapture():take.audio.CaptureAfter(micClosed);
         micClosed=take.capture;
@@ -55,9 +65,10 @@ partial class VoiceControl {
         if(t==null || !t.started)return;
         var audio=t.audio;
         if(t.mirror && !audio.Cancel.IsCancellationRequested && audio.Transcript.Length>0){
-            string prefix=t.panel && t.previous!=null && t.previous.panel?
-                (t.previous.result.Length>0?t.previous.result:t.previous.audio.Transcript):"";
-            page.Text=LiveWriter.Join(prefix,audio.Transcript);
+            string prefix=t.prefix;
+            if(t.panel && t.previous!=null && t.previous.panel)
+                prefix=t.previous.result.Length>0?t.previous.result:LiveWriter.Append(t.previous.prefix,t.previous.audio.Transcript);
+            page.Text=LiveWriter.Append(prefix,audio.Transcript);
         }
         page.finishing=audio.Stop.WaitOne(0);
         badge.level=page.finishing?0:audio.Peak;
@@ -79,7 +90,7 @@ partial class VoiceControl {
         }else StartProcessing(t);
     }
     void Abort(){
-        pressed=null;
+        BreakPhrase();pressed=null;
         foreach(var t in pending.ToArray()){
             t.audio.Cancel.Cancel();t.audio.Stop.Set();
             if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
@@ -107,7 +118,7 @@ partial class VoiceControl {
         t.started=true;
         var session=t.audio;
         if(t.mirror){
-            if(!t.panel || t.previous==null || !t.previous.panel)page.Text="";
+            if(t.prefix.Length==0 && (!t.panel || t.previous==null || !t.previous.panel))page.Text="";
             page.recording=true;page.energy=0;page.finishing=false;
         }
         if(!t.panel){badge.state="Listening";badge.Rise(t.area);}else badge.Fade();
@@ -122,7 +133,7 @@ partial class VoiceControl {
                 if(target!=null){
                     session.Writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
                         target.Insert(old,text,session.Cancel.Token)){
-                        StabilizeDrafts=target.Browser,Separate=t.Continues(t.previous)};
+                        StabilizeDrafts=target.Browser,Separate=t.Continues(t.previous) || target.SameAs(t.recent)};
                 }
             }
             string result=await resultTask;
@@ -131,7 +142,7 @@ partial class VoiceControl {
                 Report(t,session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Hold the shortcut until you finish speaking.");
                 return;
             }
-            if(t.panel && t.Continues(t.previous))result=LiveWriter.Join(t.previous.result,result);
+            if(t.panel)result=LiveWriter.Append(t.Continues(t.previous)?t.previous.result:t.prefix,result);
             t.result=result;
             if(t.mirror && (t==current || !current.started || current.audio.Transcript.Length==0))page.Text=result;
             if(t.panel){t.inserted=true;return;}
@@ -143,6 +154,9 @@ partial class VoiceControl {
         catch(IOException e){Report(t,e.Message);}
         catch{Report(t,"Could not transcribe. Check the connection and Gemini key.");}
         finally{
+            if(t.inserted && !session.Cancel.IsCancellationRequested){
+                lastPanel=t.panel;lastTarget=t.target;sinceOutput.Restart();
+            }
             if(pressed==t)pressed=null;
             pending.Remove(t);
             if(current==null && !quitting){timer.Stop();page.recording=false;badge.Fade();}

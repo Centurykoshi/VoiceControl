@@ -21,7 +21,7 @@ Status messages appear silently at the lower right and disappear automatically. 
 1. Quit any earlier copy of Voice Control or Murmur from the system tray.
 2. Run `VoiceControl.exe`. If you already have a saved key, click the tray icon to open settings. Otherwise, paste your Gemini API key. Hold the eye icon to check it.
 3. With Voice Control in focus, hold **Caps Lock** while you speak. Release to finish. You can test your key and keyboard shortcut here before saving. Scroll over long transcripts to review earlier lines. Right-click the transcript to copy or clear it.
-4. Choose **Save & hide** to apply your settings. Click an editable field in another app and hold your shortcut. You can start the next hold while the previous phrase is finishing. Capture begins as the microphone becomes free and results are inserted in order.
+4. Choose **Save & hide** to apply your settings. Click an editable field in another app and hold your shortcut. You can start the next hold while the previous phrase is finishing. Capture begins as the microphone becomes free and results are inserted in order. A new hold within 1.8 seconds of completion continues the canvas transcript or adds spacing in the same external field. The microphone is only active during holds.
 5. Click the waveform tray icon to reopen settings. Right-click it to quit.
 
 Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 instead, which replaces the selected key's normal action. You can also assign Mouse 4 or Mouse 5 as a secondary shortcut. The selected side button replaces its usual action during dictation. Press **Esc** to stop dictation. Already inserted words remain in the field. Each recording is limited to two minutes.

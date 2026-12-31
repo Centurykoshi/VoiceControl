@@ -25,9 +25,13 @@ class LiveWriter {
         return Update(next.Substring(0,end));
     }
     public LiveWriter(Func<string,string,bool> apply){edit=apply;}
+    public static string Append(string first,string next){
+        if(first.Length==0 || next.Length==0)return first+next;
+        return first+((Char.IsWhiteSpace(next[0])||",.;:!?।".Contains(next.Substring(0,1)))?"":" ")+next;
+    }
     public static string Join(string confirmed,string draft){
         if(confirmed.Length==0 || draft.StartsWith(confirmed,StringComparison.OrdinalIgnoreCase))return draft;
-        return confirmed+((draft.Length==0||Char.IsWhiteSpace(draft[0])||",.;:!?।".Contains(draft.Substring(0,1)))?"":" ")+draft;
+        return Append(confirmed,draft);
     }
     public void Pause(){paused=true;}
     public bool Update(string next){

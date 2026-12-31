@@ -52,7 +52,18 @@ class BrowserProbe {
                     Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
                     if(title.ToString().StartsWith(token+" Hello world!")){
                         Console.WriteLine("Browser probe passed: verified text in local contenteditable DOM");
-                        return 0;
+                        var resumed=Target.Get(win);
+                        if(resumed==null || !resumed.SameAs(target))return 9;
+                        var next=new LiveWriter((old,text)=>resumed.Insert(old,text,CancellationToken.None)){Separate=true};
+                        if(!next.Update("Next phrase."))return 10;
+                        for(int k=0;k<30;k++){
+                            Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
+                            if(title.ToString().StartsWith(token+" Hello world! Next phrase.")){
+                                Console.WriteLine("Browser probe passed: consecutive phrases retained in order with spacing");
+                                return 0;
+                            }
+                        }
+                        return 11;
                     }
                 }
                 Console.WriteLine("Browser probe: typed text not observed");return 5;

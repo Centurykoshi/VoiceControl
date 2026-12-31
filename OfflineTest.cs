@@ -103,6 +103,12 @@ partial class VoiceControl {
         first.SetResult("First phrase");
         for(int i=0;i<50 && current!=null;i++){Application.DoEvents();System.Threading.Thread.Sleep(5);}
         if(current!=null || page.Text!="First phrase second phrase")return false;
+        fakeResult=t=>Task.FromResult("third phrase");
+        BeginSession(Handle);Release(300);
+        if(page.Text!="First phrase second phrase third phrase")return false;
+        BreakPhrase();
+        BeginSession(Handle);Release(300);
+        if(page.Text!="third phrase")return false;
         BeginSession(Handle);Abort();
         fakeResult=null;fakeCapture=null;trialKey="";page.Text="";
         return pending.Count==0 && !timer.Enabled;
