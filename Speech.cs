@@ -232,6 +232,11 @@ partial class Speech {
                 if(released.Task.IsCompleted && !read.IsCompleted){
                     // A boundary from an earlier pause cannot confirm later audio.
                     bool pendingAudio=activity!=confirmedAt;
+                    // Overlap the text-only pass with the existing late-word window.
+                    if(!pendingAudio && formatKey!=null && formatting==null && !Reconnecting){
+                        formatSource=LiveWriter.Append(prefix,result.Trim());
+                        formatting=FormatLive(formatKey,formatSource);
+                    }
                     int settle=pendingAudio?4000:completedTurn?volume.Settle:1500;
                     if(await Task.WhenAny(read,Task.Delay(settle,ct)).ConfigureAwait(false)!=read){
                         drain.Cancel();ws.Abort();
@@ -451,10 +456,16 @@ partial class Speech {
         }
         Fallback=true;return null;
     }
+    string formatKey,formatSource;
+    Task<string> formatting;
     public async Task<string> Run(string key,Task capture,bool live){
         ordinary=true;
         string text=null;
-        if(live)text=await StreamWithRecovery(()=>Live(key));
+        if(live){
+            formatKey=key;
+            try{text=await StreamWithRecovery(()=>Live(key));}
+            finally{formatKey=null;}
+        }
         keepQueue=false;
         byte[] unused;
         while(queue.TryTake(out unused)){}
@@ -465,7 +476,8 @@ partial class Speech {
         if(archived+pcm.Length<1600 || volume.Highest==0)return "";
         if(overflow)text=null;
         if(String.IsNullOrWhiteSpace(text))text=await Flash(key);
-        else text=await FormatLive(key,text).ConfigureAwait(false);
+        else if(formatting==null)text=await FormatLive(key,text).ConfigureAwait(false);
+        else if(formatSource==text)text=await formatting.ConfigureAwait(false);
         return text=="[SILENCE]"?"":text;
     }
 }

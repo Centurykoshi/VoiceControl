@@ -188,6 +188,12 @@ partial class VoiceControl {
             if(t.panel){t.inserted=true;return;}
             var output=finalWriter ?? session.Writer;
             t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && output!=null && output.Update(result));
+            // A rejected punctuation-only edit must not report lost dictation
+            // if the complete provider transcript was already inserted.
+            if(!t.inserted && output!=null && !session.Touched && !session.Fallback &&
+                output.AlreadyTyped(session.Transcript) &&
+                Speech.CheckedFormat(session.Transcript,result)==result && result!=session.Transcript)
+                t.inserted=true;
             if(!t.inserted && !session.Cancel.IsCancellationRequested){
                 if(t.target!=null && t.target.Password)Report(t,"Password not inserted. Check the focused field.");
                 else{

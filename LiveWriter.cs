@@ -6,6 +6,7 @@ class LiveWriter {
     readonly Func<string,string,bool> edit;
     string written="";
     volatile bool paused;
+    public bool AlreadyTyped(string text){return written.Length>0 && written==Inline(text);}
     public bool Blocked {get{return paused;}}
     string previous="";
     public bool StabilizeDrafts,Separate,DeferRevisions;

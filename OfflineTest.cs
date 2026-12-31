@@ -57,7 +57,7 @@ class FakeStream : WebSocket {
 
 static class Checks {
     public static bool CatchUp(){
-        if(!Speech.CheckArchive() || !Speech.TestCleanRetry() || !Speech.TestReconnect())return false;
+        // Archive and reconnect checks have distinct exit codes in Main.
         var speech=new Speech();
         string field="";
         speech.Publish("Next phrase wor",CancellationToken.None);
