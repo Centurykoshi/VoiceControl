@@ -1,0 +1,24 @@
+name: Publish Voice Control v0.5.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.5.2.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify and publish the Windows binary
+        run: |
+          set -euo pipefail
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/VoiceControl.exe?ref=$GITHUB_SHA" > VoiceControl.exe
+          echo "a8911ff0b8c09b946d8df190413d3ca40cc05c41dd420704669c59204055922a  VoiceControl.exe" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create v0.5.2 VoiceControl.exe SHA256SUMS.txt --target "$GITHUB_SHA" --title "Voice Control v0.5.2" --notes "Fixes black backgrounds, clipped button labels and stale text in the animated settings window. Includes dark shortcut and tray menus. Download VoiceControl.exe for Windows x64. This portable build is unsigned. Quit the earlier version before running it. Existing settings carry over."
+          gh release download v0.5.2 --pattern VoiceControl.exe --dir check
+          cmp VoiceControl.exe check/VoiceControl.exe
