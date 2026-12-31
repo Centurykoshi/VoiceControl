@@ -48,21 +48,23 @@ sealed class Surface : Panel {
             using(var pen=new Pen(Art.C(0x303034))){
                 g.DrawLine(pen,0,46,Width,46);
                 g.DrawLine(pen,448,46,448,Height);
-                foreach(int y in new[]{254,348,442,536})g.DrawLine(pen,25,y,422,y);
+                foreach(int y in new[]{254,332,410,488,566})g.DrawLine(pen,25,y,422,y);
             }
             Art.Mark(g,33,23,22);
             Art.Txt(g,"Voice Control",55,14,13,0xe8e8eb,true);
             Art.Txt(g,"Voice settings",25,79,27,0xf4f4f6,true);
             Art.Txt(g,"Hold a key to dictate into any text field.",25,117,13,0xb1b1b6);
             Art.Txt(g,"Gemini API key",25,162,14,0xf1f1f4,true);
-            Art.Txt(g,"Hold shortcut",25,281,14,0xf1f1f4,true);
+            Art.Txt(g,"Hold shortcut",25,274,14,0xf1f1f4,true);
             Art.Txt(g,"Hold to speak · release to finish",25,302,12,0xaaaab0);
-            Art.Txt(g,"Secondary shortcut",25,375,14,0xf1f1f4,true);
-            Art.Txt(g,"Optional push-to-talk key",25,396,12,0xaaaab0);
-            Art.Txt(g,"Live typing",25,469,14,0xf1f1f4,true);
-            Art.Txt(g,"Show words as you speak",25,490,12,0xaaaab0);
-            using(var ring=new Pen(Art.C(0xa5a5aa)))g.DrawEllipse(ring,25,572,12,12);
-            Art.Txt(g,"i",30,570,11,0xc4c4ca,true);
+            Art.Txt(g,"Secondary shortcut",25,352,14,0xf1f1f4,true);
+            Art.Txt(g,"Optional push-to-talk key",25,373,12,0xaaaab0);
+            Art.Txt(g,"Live typing",25,430,14,0xf1f1f4,true);
+            Art.Txt(g,"Show words as you speak",25,451,12,0xaaaab0);
+            Art.Txt(g,"Launch with Windows",25,508,14,0xf1f1f4,true);
+            Art.Txt(g,"Start in the system tray when you sign in",25,529,12,0xaaaab0);
+            using(var ring=new Pen(Art.C(0xa5a5aa)))g.DrawEllipse(ring,25,581,12,12);
+            Art.Txt(g,"i",30,579,11,0xc4c4ca,true);
             using(var edge=Art.Round(0,0,Width-1,Height-1,14))
             using(var rim=new LinearGradientBrush(ClientRectangle,Art.C(0x48484d),Art.C(0x29292d),63f))
             using(var pen=new Pen(rim))g.DrawPath(pen,edge);
@@ -135,3 +137,4 @@ sealed class Surface : Panel {
         base.Dispose(disposing);
     }
 }
+

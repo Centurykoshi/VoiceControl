@@ -215,7 +215,7 @@ partial class VoiceControl:Form {
         var b=new Soft{Text=t,Location=new Point(x,y),Size=new Size(w,h),style=style};
         sky.Controls.Add(b);b.Click+=(s,e)=>click();return b;
     }
-    public VoiceControl(bool test){
+    public VoiceControl(bool test,bool atLogon=false){
         Text="Voice Control";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10);ClientSize=sky.Size;Controls.Add(sky);
         HandleCreated+=(s,e)=>{
@@ -255,7 +255,7 @@ partial class VoiceControl:Form {
             int n=i;var item=options.Items.Add(shortcut.Items[i].ToString(),null,(s,e)=>shortcut.SelectedIndex=n);
             item.Padding=new Padding(8,4,8,4);
         }
-        var picker=Btn("Caps Lock",267,280,157,39,2,()=>{});
+        var picker=Btn("Caps Lock",267,273,157,39,2,()=>{});
         picker.Click+=(s,e)=>{page.Preview(0);options.Show(picker,0,picker.Height);};
         shortcut.SelectedIndexChanged+=(s,e)=>{
             sky.shortcut=picker.Text=shortcut.SelectedItem.ToString();page.Preview(0);
@@ -269,7 +269,7 @@ partial class VoiceControl:Form {
             int n=i;
             mouseMenu.Items.Add(secondary.Items[i].ToString(),null,(s,e)=>secondary.SelectedIndex=n).Padding=new Padding(8,4,8,4);
         }
-        var second=Btn("Off",267,374,157,39,2,()=>{});
+        var second=Btn("Off",267,352,157,39,2,()=>{});
         second.Click+=(s,e)=>{page.Preview(secondary.SelectedIndex);mouseMenu.Show(second,0,second.Height);};
         secondary.SelectedIndexChanged+=(s,e)=>{
             second.Text=secondary.SelectedItem.ToString();page.Preview(secondary.SelectedIndex);
@@ -279,15 +279,23 @@ partial class VoiceControl:Form {
         };
         second.AccessibleName="Secondary shortcut";
         picker.AccessibleName="Hold shortcut";
-        live=Btn("",378,471,46,33,3,()=>UpdateLive(!live.enabledLive));
+        live=Btn("",378,433,46,33,3,()=>UpdateLive(!live.enabledLive));
         UpdateLive(true);
-        status=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xaaaab1),Location=new Point(45,570),Size=new Size(376,37),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
+        status=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xaaaab1),Location=new Point(45,578),Size=new Size(376,37),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
+        startup=Btn("",378,511,46,33,3,()=>ToggleStartup(test));
+        ShowStartup(false);
+        if(!test){
+            RefreshStartup();
+            Activated+=(s,e)=>RefreshStartup();
+        }
         Btn("Quit",19,623,54,43,0,()=>{quitting=true;Close();});
         AcceptButton=Btn("Save & hide",296,623,129,42,1,Save);
 
         sky.MouseClick+=(s,e)=>{
-            if(e.Button==MouseButtons.Left && new Rectangle(25,443,343,92).Contains(e.Location))
+            if(e.Button==MouseButtons.Left && new Rectangle(25,411,351,77).Contains(e.Location))
                 live.PerformClick();
+            if(e.Button==MouseButtons.Left && new Rectangle(25,489,351,77).Contains(e.Location))
+                startup.PerformClick();
         };
         var pageMenu=new ContextMenuStrip{ShowImageMargin=false,BackColor=options.BackColor,ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
         pageMenu.Items.Add("Copy",null,(s,e)=>{
@@ -320,8 +328,8 @@ partial class VoiceControl:Form {
         menu.Items.Add("Quit",null,(s,e)=>{quitting=true;Close();});tray.ContextMenuStrip=menu;
         timer.Tick+=(s,e)=>TickSession();
         callback=Keyboard;mouseCallback=MouseShortcut;
-        Shown+=(s,e)=>{
-            Transition(Motion.Mode.Enter);
+        Action initialize=()=>{
+            if(!atLogon)Transition(Motion.Mode.Enter);
             hook=SetWindowsHookEx(13,callback,GetModuleHandle(null),0);
             if(hook==IntPtr.Zero){status.Text="Could not register the shortcut. Restart Voice Control.";return;}
             try{
@@ -330,6 +338,10 @@ partial class VoiceControl:Form {
                 }
             }catch{status.Text="Could not load settings. Enter your key again.";}
         };
+        if(atLogon){
+            var handle=Handle;
+            BeginInvoke(initialize);
+        }else Shown+=(s,e)=>initialize();
     }
     internal static byte[] Encode(string s){return ProtectedData.Protect(Encoding.UTF8.GetBytes(s),null,DataProtectionScope.CurrentUser);}
     internal static string[] Decode(byte[] b){return Encoding.UTF8.GetString(ProtectedData.Unprotect(b,null,DataProtectionScope.CurrentUser)).Split('\n');}
@@ -418,6 +430,12 @@ partial class VoiceControl:Form {
     static async void Cleanup(Speech session,Task task){try{await task;}catch{} session.Stop.Dispose();session.Cancel.Dispose();}
     [STAThread] static int Main(string[] args){
         Application.EnableVisualStyles();
+        if(args.Contains("--test-registration")){
+            try{return TestRegistration()?0:35;}
+            catch(UnauthorizedAccessException){return 36;}
+            catch(System.Security.SecurityException){return 36;}
+            catch{return 37;}
+        }
         if(args.Contains("--test")){
             try{
                 if(!Checks.Overlays())return 23;
@@ -462,6 +480,7 @@ partial class VoiceControl:Form {
                     f.timer.Tick+=(s,e)=>f.TickSession();
                     if(!f.CheckCredentialCaptureGuard())return 32;
                     if(!f.TestOverlap())return 26;
+                    if(!f.TestStartup())return 34;
                     if(f.ClientSize.Width<800 || f.ClientSize.Height!=684 || f.sky.Canvas.Left!=448 || !f.live.enabledLive)return 19;
                     f.UpdateLive(false);if(f.live.enabledLive)return 20;
                     f.UpdateLive(true);
@@ -514,7 +533,13 @@ partial class VoiceControl:Form {
         }
         bool first;
         using(var mutex=new System.Threading.Mutex(true,@"Local\MurmurDictationV1",out first)){
-            if(first)Application.Run(new VoiceControl(false));
+            if(first && args.Contains("--startup")){
+                using(var app=new VoiceControl(false,true)){
+                    app.FormClosed+=(s,e)=>Application.ExitThread();
+                    Application.Run();
+                }
+            }else if(first)Application.Run(new VoiceControl(false));
+            else if(args.Contains("--startup"))return 0;
             else using(var hint=new Notice()){
                 hint.VisibleChanged+=(s,e)=>{if(!hint.Visible)Application.ExitThread();};
                 hint.Slide("Already running. Click the tray icon to open settings.",Screen.FromPoint(Cursor.Position).WorkingArea);
