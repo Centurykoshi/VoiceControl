@@ -112,7 +112,7 @@ partial class VoiceControl:Form {
         Font=new Font("Segoe UI",10);ClientSize=sky.Size;Controls.Add(sky);
         using(var p=Art.Round(0,0,432,442,21))Region=new Region(p);
         sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
-        Btn("×",379,15,38,36,0,HideSoft).AccessibleName="Hide window";
+        Btn("×",379,15,38,36,4,HideSoft).AccessibleName="Hide window";
         secret.Location=new Point(32,135);secret.Width=367;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
         secret.BackColor=Art.C(0x14111f);secret.ForeColor=Color.White;secret.UseSystemPasswordChar=true;secret.AccessibleName="Gemini API key";sky.Controls.Add(secret);
         secret.GotFocus+=(s,e)=>{sky.focused=true;sky.Invalidate();};
@@ -122,10 +122,10 @@ partial class VoiceControl:Form {
         forget.Click+=(s,e)=>forget.Visible=false;
         shortcut.Items.Add("Caps Lock");for(int i=1;i<=24;i++)shortcut.Items.Add("F"+i);
         shortcut.SelectedIndex=0;
-        var options=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x212137),ForeColor=Color.White,Font=Font};
+        var options=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x212137),ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
         for(int i=0;i<shortcut.Items.Count;i++){
             int n=i;var item=options.Items.Add(shortcut.Items[i].ToString(),null,(s,e)=>shortcut.SelectedIndex=n);
-            item.MouseEnter+=(s,e)=>item.ForeColor=Color.Black;item.MouseLeave+=(s,e)=>item.ForeColor=Color.White;
+            item.Padding=new Padding(8,4,8,4);
         }
         var picker=Btn("Caps Lock",273,189,131,39,2,()=>{});
         picker.Click+=(s,e)=>options.Show(picker,0,picker.Height);
@@ -133,7 +133,7 @@ partial class VoiceControl:Form {
         var sw=Btn("",356,259,46,32,3,()=>live.Checked=!live.Checked);
         live.CheckedChanged+=(s,e)=>{sw.active=live.Checked;sw.AccessibleName=live.Checked?"Live typing on":"Live typing off";sw.Invalidate();};
         live.Checked=true;
-        status=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xb4b4d0),Location=new Point(29,317),Size=new Size(374,37),Font=new Font("Segoe UI",10),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
+        status=new Label{BackColor=Art.C(0x14111f),ForeColor=Art.C(0xb4b4d0),Location=new Point(29,317),Size=new Size(374,37),Font=new Font("Segoe UI",10),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
         Btn("Quit",18,363,66,49,0,()=>{quitting=true;Close();});
         AcceptButton=saveButton=Btn("Save & hide",139,361,264,51,1,Save);
         recovery.SetBounds(26,182,380,125);recovery.Multiline=true;recovery.ReadOnly=true;recovery.ScrollBars=ScrollBars.Vertical;
@@ -148,7 +148,7 @@ partial class VoiceControl:Form {
         Opacity=0;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Icon=Icon;tray.Text="Voice Control";tray.Visible=true;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open();};
-        var menu=new ContextMenuStrip();
+        var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x212137),ForeColor=Color.White,Renderer=new MenuPaint()};
         menu.Items.Add("Settings",null,(s,e)=>Open());menu.Items.Add("Quit",null,(s,e)=>{quitting=true;Close();});tray.ContextMenuStrip=menu;
         timer.Tick+=(s,e)=>TickSession();
         callback=Keyboard;
@@ -295,6 +295,19 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(!f.CheckTransitions())return 13;
+                    {
+                        foreach(Control child in f.sky.Controls){
+                            var button=child as Soft;
+                            if(button==null || button.Text=="Dismiss")continue;
+                            using(var canvas=new Bitmap(button.Width,button.Height)){
+                                using(var graphics=Graphics.FromImage(canvas))graphics.Clear(Color.Magenta);
+                                button.DrawToBitmap(canvas,button.ClientRectangle);
+                                var corner=canvas.GetPixel(0,0);
+                                if(corner.R==0 || corner.ToArgb()==Color.Magenta.ToArgb())return 14;
+                                if(button.Top>135 && corner.ToArgb()!=Art.C(0x14111f).ToArgb())return 15;
+                            }
+                        }
+                    }
                     if(args.Contains("--preview"))using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.Controls.Remove(f.sky);f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("settings.png");
                     f.secret.Text="preview-only-dummy";
                     foreach(Control c in f.sky.Controls)if(c.Text=="Forget key")c.Visible=true;

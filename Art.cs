@@ -75,6 +75,14 @@ class Surface:Panel{
     public void DrawAt(double seconds){
         rays.Render(seconds);Invalidate(new Rectangle(0,0,432,135),true);
     }
+    // Child windows have their own paint buffers. Sample the exact parent area
+    // without asking WinForms to replay the parent with a translated GDI origin.
+    public void Backdrop(Graphics g, Rectangle area){
+        g.Clear(Art.C(0x14111f));
+        var src=Rectangle.Intersect(area,new Rectangle(0,0,432,135));
+        if(src.Width>0 && src.Height>0)
+            g.DrawImage(rays.Image,new Rectangle(src.X-area.X,src.Y-area.Y,src.Width,src.Height),src,GraphicsUnit.Pixel);
+    }
     protected override void OnPaintBackground(PaintEventArgs e){
         base.OnPaintBackground(e);
         if(e.ClipRectangle.Top<135){
@@ -96,7 +104,8 @@ class Soft:Button{
     readonly Timer tick=new Timer{Interval=15};
     public bool active{get{return on;}set{on=value;if(!Visible||!IsHandleCreated){x=value?1:0;v=0;}else tick.Start();Invalidate();}}
     public Soft(){
-        FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;BackColor=Color.Transparent;DoubleBuffered=true;
+        FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;BackColor=Art.C(0x14111f);
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Opaque,true);
         tick.Tick+=(s,e)=>{
             double target=on?1:0,h=over?1:0;
             v=(v+(target-x)*.22)*.66;x+=v;highlight+=(h-highlight)*.27;
@@ -118,6 +127,15 @@ class Soft:Button{
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+        var panel=Parent as Surface;
+        if(panel!=null)panel.Backdrop(g,Bounds);else g.Clear(BackColor);
+        if(style==4){
+            using(var pen=new Pen(Art.C(Mix(0xd2c6ee,0xffffff,highlight)),1.6f)){
+                pen.StartCap=pen.EndCap=LineCap.Round;
+                g.DrawLine(pen,14,13,24,23);g.DrawLine(pen,24,13,14,23);
+            }
+            return;
+        }
         if(style==1 && savedAt>=0){Motion.Confirm(g,Width,Height,savedAt);return;}
         if(style==3){
             int fill=Mix(0x474754,0xb6a4ff,x);
@@ -139,7 +157,10 @@ class Soft:Button{
             using(var f=new Font("Segoe UI Semibold",style==1?16:style==2?15:14,FontStyle.Regular,GraphicsUnit.Pixel))
                 TextRenderer.DrawText(g,Text,f,rect,Art.C(style==1?0x19162a:Mix(style==2?0xc8bcff:0xbdbdcf,0xffffff,highlight)),align|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
         }
-        if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+        if(Focused && ShowFocusCues){
+            using(var border=Art.Round(1,1,Width-3,Height-3,10))
+            using(var pen=new Pen(Art.C(0xc8bafa)))g.DrawPath(pen,border);
+        }
     }
 }
 class Indicator:Form {
@@ -182,3 +203,16 @@ class KeyField:TextBox {
         }
     }
 }
+class MenuPaint:ToolStripProfessionalRenderer{
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
+        using(var bg=new SolidBrush(Art.C(0x212137)))e.Graphics.FillRectangle(bg,0,0,e.Item.Width,e.Item.Height);
+        if(e.Item.Selected){
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            Art.Box(e.Graphics,3,1,e.Item.Width-7,e.Item.Height-3,6,0x433863,0x372e50,0x50416f);
+        }
+    }
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e){
+        using(var p=new Pen(Art.C(0x48405d)))e.Graphics.DrawRectangle(p,0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
+    }
+}
+

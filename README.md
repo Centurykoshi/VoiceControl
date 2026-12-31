@@ -2,7 +2,7 @@
 
 Hold a key to dictate into a Windows text field. With live typing enabled, words appear as you speak.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/main/VoiceControl.exe)** · v0.5.1 · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/main/VoiceControl.exe)** · v0.5.2 · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
 
@@ -41,9 +41,10 @@ Exit code 0 means the offline tests passed. They simulate Gemini responses, tran
 
 ## Verify the included executable
 
-Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding. The included v0.5.1 binary has this SHA-256 digest.
+Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding. The included v0.5.2 binary has this SHA-256 digest.
 
 ```
-20CAA431858D1BBA3446348CFDF58D7646095C42A44BDFD9A1A37E560EAF2A1D
+A8911FF0B8C09B946D8DF190413D3CA40CC05C41DD420704669C59204055922A
 ```
+
 
