@@ -107,9 +107,14 @@ partial class VoiceControl {
         if(!t.panel){
             if(await Task.WhenAny(t.destination,Task.Delay(1800))!=t.destination || t.destination.Result==null){
                 t.audio.Stop.Set();
-                throw new IOException("Click inside an editable, non-password field first.");
+                throw new IOException("Click in a text field or activate the Text tool first.");
             }
             t.target=t.destination.Result;
+            if(t.target.Password){
+                t.mirror=false;t.key=null;
+                status.Text="Local Windows dictation. Release to insert.";
+                return await Task.Run(()=>t.audio.LocalOnly(t.capture));
+            }
         }
         t.audio.Cancel.Token.ThrowIfCancellationRequested();
         return await Task.Run(()=>t.audio.Run(t.key,t.capture,t.live));
@@ -117,6 +122,7 @@ partial class VoiceControl {
     async void StartProcessing(Take t){
         t.started=true;
         var session=t.audio;
+        LiveWriter finalWriter=null;
         if(t.mirror){
             if(t.prefix.Length==0 && (!t.panel || t.previous==null || !t.previous.panel))page.Text="";
             page.recording=true;page.energy=0;page.finishing=false;
@@ -131,9 +137,11 @@ partial class VoiceControl {
                 if(t.destination.Status==TaskStatus.RanToCompletion)t.target=t.destination.Result;
                 var target=t.target;
                 if(target!=null){
-                    session.Attach(new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
+                    var writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
                         target.Insert(old,text,session.Cancel.Token)){
-                        StabilizeDrafts=target.Browser,Separate=t.Continues(t.previous) || target.SameAs(t.recent)});
+                        StabilizeDrafts=target.Browser,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
+                    if(target.FinalOnly)finalWriter=writer;
+                    else session.Attach(writer);
                 }
             }
             string result=await resultTask;
@@ -143,18 +151,22 @@ partial class VoiceControl {
                 return;
             }
             if(t.panel)result=LiveWriter.Append(t.Continues(t.previous)?t.previous.result:t.prefix,result);
-            t.result=result;
+            if(t.panel)t.result=result;
             if(t.mirror && (t==current || !current.started || current.audio.Transcript.Length==0))page.Text=result;
             if(t.panel){t.inserted=true;return;}
-            t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && session.Writer!=null && session.Writer.Update(result));
+            var output=finalWriter ?? session.Writer;
+            t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && output!=null && output.Update(result));
             if(!t.inserted && !session.Cancel.IsCancellationRequested){
-                page.Text=result;Report(t,"Insertion paused. Right-click the transcript to copy it.");
+                if(t.target!=null && t.target.Password)Report(t,"Password entry paused. Check the focused field.");
+                else{page.Text=result;Report(t,"Insertion paused. Right-click the transcript to copy it.");}
             }
         }catch(OperationCanceledException){Report(t,"Gemini timed out.");}
         catch(IOException e){Report(t,e.Message);}
         catch{Report(t,"Could not transcribe. Check the connection and Gemini key.");}
         finally{
-            if(t.inserted && !session.Cancel.IsCancellationRequested){
+            if(t.target!=null && t.target.Password){
+                session.Transcript="";BreakPhrase();
+            }else if(t.inserted && !session.Cancel.IsCancellationRequested){
                 lastPanel=t.panel;lastTarget=t.target;sinceOutput.Restart();
             }
             if(pressed==t)pressed=null;

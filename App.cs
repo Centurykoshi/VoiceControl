@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Diagnostics;
 
-class Target {
+partial class Target {
     [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] static extern uint SendInput(uint n,Input[] p,int size);
     [DllImport("user32")] static extern short GetAsyncKeyState(int key);
@@ -23,7 +23,10 @@ class Target {
     IntPtr window;
     int[] id;
     public bool Browser;
-    public bool SameAs(Target other){return other!=null && window==other.window && id.SequenceEqual(other.id);}
+    public bool SameAs(Target other){
+        return other!=null && window==other.window && Password==other.Password &&
+            nativeFocus==other.nativeFocus && id.SequenceEqual(other.id);
+    }
     static bool IsBrowser(int pid,string framework){
         if(framework=="Chrome" || framework=="Mozilla")return true;
         try{
@@ -37,9 +40,36 @@ class Target {
     public static Target Get(IntPtr win){
         try {
             if(win==IntPtr.Zero || win!=GetForegroundWindow())return null;
-            var el=AutomationElement.FocusedElement;
+            int owner;
+            GetWindowThreadProcessId(win,out owner);
+            if(owner==0 || owner==self)return null;
+            bool art=IsArtApp(owner);
+            AutomationElement el;
+            try{el=AutomationElement.FocusedElement;}
+            catch{return art?ArtFocus(win,owner):null;}
+            if(el==null)return art?ArtFocus(win,owner):null;
             var a=el.Current;
-            if(!a.IsEnabled||a.IsPassword||!a.HasKeyboardFocus||a.ProcessId==Process.GetCurrentProcess().Id)return null;
+            if(!a.IsEnabled || a.ProcessId==self)return null;
+            if(a.IsPassword){
+                if(!a.HasKeyboardFocus)return null;
+                object value;
+                if(el.TryGetCurrentPattern(ValuePattern.Pattern,out value) && ((ValuePattern)value).Current.IsReadOnly)return null;
+                return new Target{window=win,id=el.GetRuntimeId(),Password=true};
+            }
+            if(art){
+                if(a.ProcessId!=owner)return null;
+                var kind=a.ControlType;
+                if(kind!=ControlType.Edit && kind!=ControlType.Document && kind!=ControlType.ComboBox &&
+                    kind!=ControlType.Custom && kind!=ControlType.Pane && kind!=ControlType.Window &&
+                    kind!=ControlType.Text && kind!=ControlType.Image && kind!=ControlType.Group)return null;
+                object value;
+                if((kind==ControlType.Edit || kind==ControlType.ComboBox) &&
+                    el.TryGetCurrentPattern(ValuePattern.Pattern,out value) && ((ValuePattern)value).Current.IsReadOnly)return null;
+                var destination=ArtFocus(win,owner);
+                if(destination!=null)destination.id=el.GetRuntimeId();
+                return destination;
+            }
+            if(!a.HasKeyboardFocus)return null;
             object pat;
             if(el.TryGetCurrentPattern(ValuePattern.Pattern,out pat)){
                 if(((ValuePattern)pat).Current.IsReadOnly)return null;
@@ -55,14 +85,14 @@ class Target {
         return !String.IsNullOrWhiteSpace(t) && !t.Any(Char.IsControl) && t.Length<=8000;
     }
     public bool Insert(string old,string t,System.Threading.CancellationToken ct){
-        if(!SingleLine(t))return false;
+        if(!SingleLine(t) || (FinalOnly && old.Length!=0))return false;
         var inputs=new Input[2*t.Length];
         for(int i=0;i<t.Length;i++){
             inputs[i*2]=new Input{type=1,scan=t[i],flags=4};
             inputs[i*2+1]=new Input{type=1,scan=t[i],flags=6};
         }
         var now=Get(window);
-        if(now==null||!now.id.SequenceEqual(id))return false;
+        if(!SameAs(now))return false;
         foreach(int k in new int[]{16,17,18,91,92})if(GetAsyncKeyState(k)<0)return false;
         if(old.Length>0){
             // Never guess the number of backspaces. Select only a verified draft suffix.
@@ -92,10 +122,11 @@ class Target {
                 }
                 if(!verified)return false;
                 now=Get(window);
-                if(now==null||!now.id.SequenceEqual(id))return false;
+                if(!SameAs(now))return false;
             }catch{return false;}
         }
-        return !ct.IsCancellationRequested && window==GetForegroundWindow() && SendInput((uint)inputs.Length,inputs,40)==inputs.Length;
+        return !ct.IsCancellationRequested && window==GetForegroundWindow() &&
+            (nativeFocus==IntPtr.Zero || nativeFocus==FocusHandle(window)) && SendInput((uint)inputs.Length,inputs,40)==inputs.Length;
     }
 }
 

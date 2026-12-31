@@ -297,6 +297,45 @@ class Speech {
             }
         }
     }
+    // Separate offline path. Never enter Live or Flash for a masked field.
+    // Load the optional Windows component only when a masked control is focused.
+    internal static System.Reflection.Assembly LocalSpeech(){
+        return System.Reflection.Assembly.Load("System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
+    }
+    internal async Task<string> LocalOnly(Task capture){
+        await capture.ConfigureAwait(false);
+        byte[] wav=null;
+        try{
+            Cancel.Token.ThrowIfCancellationRequested();
+            if(pcm.Length<1600 || volume.Highest==0)return "";
+            var lib=LocalSpeech();
+            var type=lib.GetType("System.Speech.Recognition.SpeechRecognitionEngine",true);
+            var grammar=lib.GetType("System.Speech.Recognition.DictationGrammar",true);
+            var raw=pcm.ToArray();
+            try{wav=Wave(raw);}finally{Array.Clear(raw,0,raw.Length);}
+            using(var input=new MemoryStream(wav,false))
+            using(var resource=(IDisposable)Activator.CreateInstance(type)){
+                dynamic engine=resource;
+                engine.LoadGrammar((dynamic)Activator.CreateInstance(grammar));
+                engine.SetInputToWaveStream(input);
+                var words=new List<string>();
+                while(true){
+                    Cancel.Token.ThrowIfCancellationRequested();
+                    dynamic phrase=engine.Recognize(TimeSpan.FromSeconds(120));
+                    if(phrase==null)break;
+                    words.Add((string)phrase.Text);
+                }
+                return String.Join(" ",words);
+            }
+        }catch(OperationCanceledException){throw;}
+        catch{throw new IOException("Local dictation unavailable. Check your Windows speech language pack.");}
+        finally{
+            if(wav!=null)Array.Clear(wav,0,wav.Length);
+            Array.Clear(pcm.GetBuffer(),0,(int)pcm.Length);
+            byte[] frame;
+            while(queue.TryTake(out frame))Array.Clear(frame,0,frame.Length);
+        }
+    }
     public async Task<string> Run(string key,Task capture,bool live){
         string text=null;
         if(live)try{text=await Live(key);}catch(Exception){Fallback=true;}

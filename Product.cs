@@ -2,6 +2,6 @@ using System.Reflection;
 [assembly: AssemblyTitle("Voice Control")]
 [assembly: AssemblyProduct("Voice Control")]
 [assembly: AssemblyDescription("Hold-to-talk dictation for Windows")]
-[assembly: AssemblyVersion("0.8.3.0")]
-[assembly: AssemblyFileVersion("0.8.3.0")]
+[assembly: AssemblyVersion("0.9.0.0")]
+[assembly: AssemblyFileVersion("0.9.0.0")]
 

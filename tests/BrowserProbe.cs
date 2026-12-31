@@ -10,12 +10,13 @@ using System.Text;
 class BrowserProbe {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern int GetWindowText(IntPtr hwnd,StringBuilder title,int length);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int pid);
     [MTAThread] static int Main(){
         string token="VoiceControlTest"+Guid.NewGuid().ToString("N");
         string temp=Path.Combine(Path.GetTempPath(),token);
         Directory.CreateDirectory(temp);
         string html=Path.Combine(temp,"editor.html");
-        File.WriteAllText(html,"<title>"+token+"</title><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><script>const editor=document.querySelector('div');editor.focus();editor.oninput=()=>document.title='"+token+" '+editor.innerText.trim();</script>");
+        File.WriteAllText(html,"<title>"+token+"</title><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><input type='password' autocomplete='off' id='masked'><script>const editor=document.querySelector('div');editor.focus();editor.oninput=()=>{document.title='"+token+" '+editor.innerText.trim();if(editor.innerText.trim()==='Hello world! Next phrase.')setTimeout(()=>document.getElementById('masked').focus(),800);};const mask=document.getElementById('masked');mask.oninput=()=>{if(mask.value==='Sample42')document.title='"+token+" verified';};</script>");
         var edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Microsoft","Edge","Application","msedge.exe");
         if(!File.Exists(edge)){Console.WriteLine("Browser probe skipped: Edge unavailable");return 0;}
         var app=Process.Start(edge,"--no-first-run --no-default-browser-check --force-renderer-accessibility --user-data-dir=\""+temp+"\\profile\" --app=\""+new Uri(html).AbsoluteUri+"\"");
@@ -30,6 +31,15 @@ class BrowserProbe {
                 object pattern;
                 Console.WriteLine("Browser fixture: type={0} value={1} text={2} framework={3}",el.Current.ControlType.ProgrammaticName,
                     el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern),el.TryGetCurrentPattern(TextPattern.Pattern,out pattern),el.Current.FrameworkId);
+                var lib=Speech.LocalSpeech();
+                var engine=lib.GetType("System.Speech.Recognition.SpeechRecognitionEngine",true);
+                var installed=(System.Collections.ICollection)engine.GetMethod("InstalledRecognizers").Invoke(null,null);
+                Console.WriteLine("Browser probe passed: Windows speech library loaded, installed recognizers = {0}",installed.Count);
+                if(!Target.ArtName("Photoshop") || !Target.ArtName("CLIP STUDIO PAINT") || Target.ArtName("Paint"))return 20;
+                int pid;GetWindowThreadProcessId(win,out pid);
+                var native=Target.ArtFocus(win,pid);
+                if(native==null || !native.FinalOnly || !native.SameAs(Target.ArtFocus(win,pid)))return 21;
+                Console.WriteLine("Browser probe passed: native focus snapshot on custom editor");
                 var target=Target.Get(win);
                 if(target==null){Console.WriteLine("Browser probe: target rejected");return 2;}
                 var w=new LiveWriter((old,text)=>target.Insert(old,text,CancellationToken.None)){StabilizeDrafts=target.Browser};
@@ -60,7 +70,23 @@ class BrowserProbe {
                             Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
                             if(title.ToString().StartsWith(token+" Hello world! Next phrase.")){
                                 Console.WriteLine("Browser probe passed: consecutive phrases retained in order with spacing");
-                                return 0;
+                                for(int n=0;n<40;n++){
+                                    Thread.Sleep(100);
+                                    var masked=Target.Get(win);
+                                    if(masked==null || !masked.Password)continue;
+                                    if(!masked.FinalOnly || masked.SameAs(target) || target.Insert("","wrong",CancellationToken.None))return 22;
+                                    if(masked.Insert("old","new",CancellationToken.None))return 23;
+                                    if(!masked.Insert("","Sample42",CancellationToken.None))return 24;
+                                    for(int r=0;r<20;r++){
+                                        Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
+                                        if(title.ToString().StartsWith(token+" verified")){
+                                            Console.WriteLine("Browser probe passed: masked field insertion and focus guards");
+                                            return 0;
+                                        }
+                                    }
+                                    return 25;
+                                }
+                                return 26;
                             }
                         }
                         return 11;

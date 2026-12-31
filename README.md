@@ -2,7 +2,7 @@
 
 Hold a shortcut and speak. With Voice Control focused, your words appear in the center of the right side of the canvas. In another app, they go into its focused text field. When dictating in another app, a 100 × 28 pixel glass indicator appears at the bottom center of the active screen, above the taskbar. It shows Listening in quiet moments and a waveform when you speak.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.8.3 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.9.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
  
@@ -28,11 +28,11 @@ Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 inst
 
 Voice Control uses the Windows default microphone and Gemini Transcribe Live 1. Quiet frames receive bounded gain inside the app. The app never changes Windows volume. A brief silent tail helps mark the end of speech. If the waveform stays flat, check the default input, mute switch and desktop microphone permissions in Windows. Try the Voice Control canvas first to separate recognition from editor issues. Turn off **Live typing** to transcribe after release with Gemini 3.1 Flash-Lite. If streaming fails, Voice Control may send the recording to Gemini 3.1 Flash-Lite after release.
 
-When another app has focus, Windows UI Automation identifies editable fields. In Chromium editors such as the ChatGPT composer, live typing waits for words to repeat across successive recognition updates. This can put typing a word or two behind your speech. Releasing the shortcut flushes the final text. Line breaks become spaces to avoid submitting a message. If an editor has trouble with corrections, turn off **Live typing** and choose **Save & hide** for a single insertion on release. If Voice Control was visible when you started, the panel also displays the transcript. While hidden, successful external dictation leaves the panel unchanged. If you type, change focus, or the editor cannot verify a correction, insertion may pause. Check the settings window for a recovery transcript before starting another recording. Some editors and elevated windows may ignore simulated typing. Avoid dictating sensitive information. Password fields identified by Windows are excluded.
+When another app has focus, Windows UI Automation identifies editable fields. In Chromium editors such as the ChatGPT composer, live typing waits for words to repeat across successive recognition updates. This can put typing a word or two behind your speech. Releasing the shortcut flushes the final text. Line breaks become spaces to avoid submitting a message. If an editor has trouble with corrections, turn off **Live typing** and choose **Save & hide** for a single insertion on release. If Voice Control was visible when you started, the panel also displays the transcript. While hidden, successful external dictation leaves the panel unchanged. If you type, change focus, or the editor cannot verify a correction, insertion may pause. Check the settings window for a recovery transcript before starting another recording. Some editors and elevated windows may ignore simulated typing. Avoid dictating sensitive information.
 
 ## Privacy and cost
 
-Audio goes directly to Google under your API key. Gemini usage may incur charges. Cancellation cannot recall audio already sent. Voice Control has no sign-up or application server. It does not save audio or transcript files.
+Except for recognized password fields, audio goes directly to Google under your API key. Gemini usage may incur charges. Cancellation cannot recall audio already sent. Voice Control has no sign-up or application server. It does not save audio or transcript files.
 
 Windows DPAPI encrypts the key and preferences for the current Windows user in `%LOCALAPPDATA%\Murmur\settings.bin`. This legacy location keeps upgrades compatible. Other software running under your Windows account may be able to decrypt it. Choose **Forget key** to remove the file. Never commit your API key.
 
@@ -57,3 +57,9 @@ Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding and co
 Capture uses 20 ms frames with 640 ms of microphone buffer capacity. Editor updates run separately from recognition. If the editor is busy, only the newest pending draft is kept. After release, a confirmed transcript gets a short settling window (480 ms after a turn boundary, otherwise 950 ms) for late updates. Unconfirmed speech still uses the existing timeout and fallback. This is a timing heuristic and cannot guarantee that every delayed word arrives.
 
 During connection setup or network delays, up to five already captured frames travel together. Live frames are sent immediately. When another phrase is finishing, the next hold retains its two most recent drafts so the browser can type stable words as soon as the previous insertion finishes.
+
+## Text layers and password fields in 0.9.0
+
+In Photoshop or Clip Studio Paint, activate the Text tool and click into the text layer until you see a blinking caret. Hold your shortcut, speak, then release. Voice Control sends the completed phrase as Unicode input to the focused control. These apps can expose an entire canvas as one control, so keep the same text layer active until insertion finishes. Windows cannot confirm whether a custom canvas accepted the text. This mode does not use the clipboard.
+
+For a password field identified by Windows, Voice Control sends a single insertion on release. It skips live edits, automatic spacing between holds, the transcript preview and recovery text. For these fields only, the installed Windows desktop speech recognizer processes the recording locally. If unavailable, insertion stops without a cloud fallback. Other fields, including unmarked custom fields, still send audio to Google. Recognition may change capitalization or punctuation. Use a password manager for secrets. Secure desktop prompts are outside the scope of this feature.
