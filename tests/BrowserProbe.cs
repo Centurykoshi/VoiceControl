@@ -35,6 +35,7 @@ class BrowserProbe {
                 var engine=lib.GetType("System.Speech.Recognition.SpeechRecognitionEngine",true);
                 var installed=(System.Collections.ICollection)engine.GetMethod("InstalledRecognizers").Invoke(null,null);
                 Console.WriteLine("Browser probe passed: Windows speech library loaded, installed recognizers = {0}",installed.Count);
+                if(installed.Count>0)Speech.CheckOfflineSpeech(lib);
                 if(!Target.ArtName("Photoshop") || !Target.ArtName("CLIP STUDIO PAINT") || Target.ArtName("Paint"))return 20;
                 int pid;GetWindowThreadProcessId(win,out pid);
                 var native=Target.ArtFocus(win,pid);
@@ -97,5 +98,31 @@ class BrowserProbe {
             Console.WriteLine("Browser probe skipped: interactive desktop or fixture focus unavailable");
             return 0;
         }finally{if(!app.HasExited)app.CloseMainWindow();}
+    }
+}
+
+// Compiled into the test process only. Exercise local recognition with
+// synthetic, non-sensitive speech and no microphone or Gemini key.
+partial class Speech {
+    internal static void CheckOfflineSpeech(System.Reflection.Assembly lib){
+        var synthType=lib.GetType("System.Speech.Synthesis.SpeechSynthesizer",true);
+        var formatType=lib.GetType("System.Speech.AudioFormat.SpeechAudioFormatInfo",true);
+        var bits=lib.GetType("System.Speech.AudioFormat.AudioBitsPerSample",true);
+        var channels=lib.GetType("System.Speech.AudioFormat.AudioChannel",true);
+        dynamic format=Activator.CreateInstance(formatType,16000,Enum.Parse(bits,"Sixteen"),Enum.Parse(channels,"Mono"));
+        var sample=new Speech();
+        using(var synth=(IDisposable)Activator.CreateInstance(synthType)){
+            dynamic voice=synth;
+            voice.SetOutputToAudioStream(sample.pcm,format);
+            voice.Speak("Hello world. This is a simple test.");
+            voice.SetOutputToNull();
+        }
+        var frame=sample.pcm.ToArray();
+        sample.volume.Process(frame);
+        var job=System.Threading.Tasks.Task.Run(()=>sample.LocalOnly(System.Threading.Tasks.Task.FromResult(true)));
+        if(!job.Wait(20000) || String.IsNullOrWhiteSpace(job.Result) || sample.Fallback ||
+            sample.Transcript.Length!=0 || Array.Exists(sample.pcm.GetBuffer(),b=>b!=0))
+            throw new Exception("Local recognition or cleanup failed");
+        Console.WriteLine("Browser probe passed: offline synthetic speech recognized and audio cleared");
     }
 }

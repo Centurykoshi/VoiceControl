@@ -84,7 +84,7 @@ sealed class VoiceLevel {
     }
 }
 
-class Speech {
+partial class Speech {
     readonly VoiceLevel volume=new VoiceLevel();
     public static double Meter(int peak){
         return Math.Sqrt(Math.Max(0,Math.Min(1,(peak-85)/4000.0)));
