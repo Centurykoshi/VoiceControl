@@ -35,7 +35,10 @@ class BrowserProbe {
                 var w=new LiveWriter((old,text)=>target.Insert(old,text,CancellationToken.None));
                 if(!w.Update("Hello"))return 3;
                 Thread.Sleep(300);
-                if(!w.Update("Hello world!"))return 4;
+                if(!w.Update("Hello word"))return 4;
+                if(!w.Update("Hello world!")){
+                    Console.WriteLine("Browser probe: immediate draft revision was rejected");return 6;
+                }
                 for(int j=0;j<20;j++){
                     Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
                     if(title.ToString().StartsWith(token+" Hello world!")){
