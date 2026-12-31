@@ -273,7 +273,10 @@ partial class VoiceControl:Form {
             }));
         };
         picker.LostFocus+=checkFocus;clearBinding.LostFocus+=checkFocus;
-        Deactivate+=(s,e)=>{if(recordingKeys)RecordKeys(false);};
+        Deactivate+=(s,e)=>{
+            if(recordingKeys)RecordKeys(false);
+            if(voicePane!=null && voicePane.Save())CloseVoice();
+        };
         picker.MouseUp+=(s,e)=>{
             if(e.Button!=MouseButtons.Right || pressed!=null || !CloseVoice())return;
             RecordKeys(false);
@@ -559,6 +562,8 @@ partial class VoiceControl:Form {
                             }
                         }
                     }
+                    f.VoiceOptions();
+                    if(!f.editingVoice || f.voicePane==null || !f.CloseVoice() || f.editingVoice)return 94;
                     if(!f.CheckVoicePane(args.Contains("--preview"),false))return 92;
                     if(args.Contains("--preview")){
                         using(var small=new VoiceControl(true,false,new Size(720,550)))

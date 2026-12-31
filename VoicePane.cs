@@ -139,6 +139,10 @@ sealed class VoicePane : Panel {
         Art.Txt(g,Tight?"Languages switch automatically.":"Hindi, English and other languages switch automatically.",pad,bottom,12,Lilac);
         Art.Txt(g,Tight?"Cloud dictation shares terms with Google.":"Your vocabulary goes to Google with cloud dictation.",pad,bottom+20,12,Muted);
     }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(keyData==Keys.Escape){back();return true;}
+        return base.ProcessCmdKey(ref msg,keyData);
+    }
     protected override void Dispose(bool disposing){
         if(disposing){saveTimer.Dispose();motion.Dispose();}
         base.Dispose(disposing);

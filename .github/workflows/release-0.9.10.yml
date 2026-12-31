@@ -2,7 +2,7 @@ name: Publish Voice Control v0.9.10
 on:
   push:
     branches: [main, voice-ui-0.9.10]
-    paths: ['.github/workflows/release-0.9.10.yml']
+    paths: ['.github/workflows/release-0.9.10.yml', 'VoicePane.cs', 'VoiceOptions.cs']
 permissions:
   contents: read
 jobs:

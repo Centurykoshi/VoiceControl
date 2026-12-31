@@ -55,10 +55,6 @@ partial class VoiceControl {
         sky.Controls.Add(voicePane);voicePane.BringToFront();
         voicePane.SelectNextControl(null,true,true,true,true);
     }
-    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
-        if(editingVoice && keyData==Keys.Escape){CloseVoice();return true;}
-        return base.ProcessCmdKey(ref msg,keyData);
-    }
     // Offline render checks use a fake store and synthetic terms only.
     internal bool CheckVoicePane(bool capture,bool compact){
         bool saved=false;
