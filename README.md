@@ -2,7 +2,7 @@
 
 Hold a shortcut and speak. With Voice Control focused, your words appear in the center of the right side of the canvas. In another app, they go into its focused text field. When dictating in another app, a 100 × 28 pixel glass indicator appears at the bottom center of the active screen, above the taskbar. It shows Listening in quiet moments and a waveform when you speak.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.7.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.7.1 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
  
@@ -53,3 +53,14 @@ Exit code 0 means the offline tests passed. They simulate Gemini responses acros
 ## Verify the included executable
 
 Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding and compare the result with [the preview checksum](docs/preview-sha256.txt).
+
+## Device artwork
+
+The app embeds transparent renders made in Blender from two CC0 1.0 models by tevy. The previews work offline. The microphone and transcription behavior are unchanged from 0.7.0.
+
+| Model | Source | Adaptation |
+| --- | --- | --- |
+| [Mechanical Keyboard](https://tevy.dev/models/mechanical-keyboard) | [v1 GLB](https://tevy.dev/models/mechanical-keyboard/v1/lod0.glb) | Removed cable, added smoked keycaps and a lavender highlight layer. F13–F24 use a second set of legends on the same function row. |
+| [Gaming Mouse and Pad](https://tevy.dev/models/gaming-mouse) | [v1 GLB](https://tevy.dev/models/gaming-mouse/v1/lod0.glb) | Removed pad and cable, adjusted the finish and lit the selected thumb button. |
+
+The executable contains just the rendered PNG layers. It needs no 3D engine or separate asset downloads.

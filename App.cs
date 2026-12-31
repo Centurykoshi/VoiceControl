@@ -379,6 +379,7 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(!f.CheckTransitions())return 13;
+                    if(!Devices.CheckAssets())return 28;
                     f.timer.Tick+=(s,e)=>f.TickSession();
                     if(!f.TestOverlap())return 26;
                     if(f.ClientSize.Width<800 || f.ClientSize.Height!=684 || f.sky.Canvas.Left!=448 || !f.live.enabledLive)return 19;
