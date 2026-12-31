@@ -11,10 +11,13 @@ sealed class Transcript : Control {
         DoubleBuffered=true;
         AccessibleRole=AccessibleRole.StaticText;
         AccessibleName="Dictation";
-        BackColor=Art.C(Art.Space);
+        BackColor=Art.C(0x161619);
         ForeColor=Art.C(0xe5e5e5);
-        Font=new Font("Segoe UI",20,GraphicsUnit.Pixel);
-        SetBounds(432,95,436,278);
+        Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);
+        SetBounds(38,457,371,61);
+    }
+    protected override void OnMouseDown(MouseEventArgs e){
+        Focus();base.OnMouseDown(e);
     }
     protected override void OnTextChanged(EventArgs e){
         base.OnTextChanged(e);
@@ -28,6 +31,6 @@ sealed class Transcript : Control {
         Invalidate();
     }
     protected override void OnPaint(PaintEventArgs e){
-        TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(0,-offset,Width,Height+limit+2),ForeColor,Layout);
+        TextRenderer.DrawText(e.Graphics,Text.Length==0?"Your words appear here as you speak.":Text,Font,new Rectangle(0,-offset,Width,Height+limit+2),Text.Length==0?Art.C(0xaaaab1):ForeColor,Layout);
     }
 }

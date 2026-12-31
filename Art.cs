@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 
 class Art {
-    public const int Space=0x070707;
+    public const int Space=0x101013;
     public static Color C(int x){return Color.FromArgb(unchecked((int)0xff000000)|x);}
     public static GraphicsPath Round(int x,int y,int w,int h,int r){
         var p=new GraphicsPath();int d=r*2;
@@ -23,44 +23,39 @@ class Art {
         using(var font=new Font(bold?"Segoe UI Semibold":"Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel))
         using(var b=new SolidBrush(C(color)))g.DrawString(t,font,b,x,y,StringFormat.GenericTypographic);
     }
-    public static void Wave(Graphics g,double time,double power){
-        using(var pen=new Pen(C(0xededed),2f)){
+    public static void Mark(Graphics g,int x,int y){
+        using(var pen=new Pen(C(0xf5f5f8),1.5f)){
             pen.StartCap=pen.EndCap=LineCap.Round;
-            for(int i=0;i<11;i++){
-                double shape=Math.Sin(Math.PI*i/10);
-                float height=(float)(.65+shape*(1+power*5)*(.35+.65*Math.Abs(Math.Sin(time*6+i*.85))));
-                g.DrawLine(pen,12+i*4,11-height,12+i*4,11+height);
+            int[] lengths={2,5,8,4,6,2};
+            for(int i=0;i<6;i++){
+                float xx=x-8.75f+i*3.5f;
+                g.DrawLine(pen,xx,y-lengths[i],xx,y+lengths[i]);
+            }
+        }
+    }
+    public static void Glass(Graphics g,int x,int y,int w,int h,int r,int edge){
+        using(var path=Round(x,y,w,h,r))
+        using(var glass=new LinearGradientBrush(new Rectangle(x,y,w,h),Color.FromArgb(171,43,43,49),Color.FromArgb(190,29,29,34),78f))
+        using(var stroke=new Pen(C(edge)))
+        using(var shine=new Pen(Color.FromArgb(18,255,255,255))){
+            g.FillPath(glass,path);g.DrawPath(stroke,path);
+            g.DrawLine(shine,x+r,y+1,x+w-r,y+1);
+        }
+    }
+    public static void Wave(Graphics g,double time,double power){
+        using(var pen=new Pen(C(0xeaeaec),2f)){
+            pen.StartCap=pen.EndCap=LineCap.Round;
+            for(int i=0;i<18;i++){
+                double envelope=Math.Sin(Math.PI*i/17);
+                float h=(float)(1.6+envelope*(3+power*9)*(.42+.58*Math.Abs(Math.Sin(time*5+i*.89))));
+                g.DrawLine(pen,44+i*6,19-h,44+i*6,19+h);
             }
         }
     }
 }
-class Surface:Panel{
-    public bool focused;
-    public Surface(){
-        DoubleBuffered=true;
-        BackColor=Art.C(Art.Space);
-        Size=new Size(900,408);
-    }
-    protected override void OnPaint(PaintEventArgs e){
-        base.OnPaint(e);
-        var g=e.Graphics;
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var edge=Art.Round(0,0,Width-1,Height-1,14))
-        using(var pen=new Pen(Art.C(0x303030))){
-            g.DrawPath(pen,edge);
-            g.DrawLine(pen,400,1,400,Height-2);
-            g.DrawLine(pen,1,72,Width-2,72);
-        }
-        Art.Txt(g,"Voice Control",28,21,22,0xf5f5f5,true);
-        Art.Txt(g,"Dictation",432,21,22,0xf5f5f5,true);
-        Art.Txt(g,"Gemini API key",28,97,15,0xeaeaea,true);
-        Art.Box(g,28,126,344,41,7,0x141414,0x141414,focused?0x777777:0x303030);
-        Art.Txt(g,"Hold shortcut",28,196,15,0xeaeaea);
-        Art.Txt(g,"Secondary shortcut",28,249,15,0xeaeaea);
-    }
-}
 class Soft:Button{
     public int style;
+    public bool enabledLive=true;
     bool over,down;
     double highlight;
     readonly Timer tick=new Timer{Interval=15};
@@ -87,16 +82,24 @@ class Soft:Button{
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-        g.Clear(BackColor);
+        var surface=Parent as Surface;
+        if(surface!=null)surface.Behind(g,Bounds);else g.Clear(BackColor);
         if(style==5){
-            g.Clear(Art.C(0x141414));
+            g.Clear(Art.C(0x161619));
             using(var eye=new Pen(Art.C(Mix(0xb0b0b0,0xffffff,highlight)),1.45f)){
                 g.DrawBezier(eye,6,16,12,7,20,7,26,16);
                 g.DrawBezier(eye,6,16,12,25,20,25,26,16);
                 g.DrawEllipse(eye,13,13,6,6);
             }
+        }else if(style==3){
+            int fill=enabledLive?0xbeb6e9:0x48484d;
+            Art.Box(g,2,5,42,23,11,fill,fill,Mix(fill,0xffffff,highlight));
+            using(var b=new SolidBrush(Art.C(enabledLive?0x15151a:0xdddddf)))
+                g.FillEllipse(b,enabledLive?23:5,8,17,17);
+        }else if(style==6){
+            using(var pen=new Pen(Art.C(Mix(0xaaaaae,0xffffff,highlight)),1.5f))g.DrawLine(pen,14,18,24,18);
         }else if(style==4){
-            using(var pen=new Pen(Art.C(Mix(0xd7d7d7,0xffffff,highlight)),1.6f)){
+            using(var pen=new Pen(Art.C(Mix(0xaaaaae,0xffffff,highlight)),1.6f)){
                 pen.StartCap=pen.EndCap=LineCap.Round;
                 g.DrawLine(pen,14,13,24,23);g.DrawLine(pen,24,13,14,23);
             }
@@ -106,17 +109,20 @@ class Soft:Button{
             var rect=ClientRectangle;
             if(style==1){
                 int inset=down?4:2-(int)Math.Round(highlight);
-                int a=Mix(0xeaeaea,0xffffff,highlight),b=a;
+                int a=Mix(0xf3f2f6,0xffffff,highlight),b=0xe6e5eb;
                 Art.Box(g,inset,inset,Width-2*inset-1,Height-2*inset-1,7,a,b,a);
+                rect.Width-=22;
+                using(var pen=new Pen(Art.C(0x17171b),1.6f))
+                    g.DrawLines(pen,new[]{new Point(Width-27,21),new Point(Width-24,24),new Point(Width-19,17)});
             }
             if(style==2){
-                Art.Box(g,1,1,Width-3,Height-3,7,0x141414,0x141414,Mix(0x3c3c3c,0xa0a0a0,highlight));
+                Art.Glass(g,1,1,Width-3,Height-3,6,Mix(0x3c3c3c,0xa0a0a0,highlight));
                 rect.X+=10;rect.Width-=38;
                 using(var pen=new Pen(Art.C(0xcbcbcb),1.6f))g.DrawLines(pen,new[]{new Point(Width-25,17),new Point(Width-20,22),new Point(Width-15,17)});
             }
             if(down)rect.Offset(0,1);
             var align=style==2?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter;
-            using(var f=new Font("Segoe UI Semibold",style==1?16:style==2?15:14,FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var f=new Font(style==1?"Segoe UI Semibold":"Segoe UI",style==1?14:13,FontStyle.Regular,GraphicsUnit.Pixel))
                 TextRenderer.DrawText(g,Text,f,rect,Art.C(style==1?0x1d1d1d:Mix(style==2?0xe6e6e6:0xc3c3c3,0xffffff,highlight)),align|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
         }
         if(Focused && ShowFocusCues){
@@ -131,17 +137,17 @@ class Indicator:Form {
     readonly Timer drift=new Timer{Interval=20};
     public Indicator(){
         FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;
-        Size=new Size(64,22);StartPosition=FormStartPosition.Manual;
-        using(var p=Art.Round(0,0,64,22,11))Region=new Region(p);
+        Size=new Size(160,38);StartPosition=FormStartPosition.Manual;
+        using(var p=Art.Round(0,0,160,38,19))Region=new Region(p);
         drift.Tick+=(s,e)=>{
-            phase+=.02;energy+=.24*(Math.Min(1,level/5400.0)-energy);
-            Opacity=Math.Max(0,Math.Min(1,Opacity+(leaving?-.12:.11)));
+            phase+=.02;energy+=(level/5400.0>energy?.38:.065)*(Math.Min(1,level/5400.0)-energy);
+            Opacity=Math.Max(0,Math.Min(.94,Opacity+(leaving?-.12:.11)));
             velocity=(velocity+((leaving?10:0)-lift)*.19)*.67;lift+=velocity;
             Top=baseline+(int)Math.Round(lift);
             if(leaving && Opacity<=0){drift.Stop();Hide();}Invalidate();
         };
     }
-    public void Rise(Rectangle a){baseline=a.Bottom-46;Location=new Point(a.Left+(a.Width-Width)/2,baseline+13);phase=energy=0;level=0;lift=13;velocity=0;Opacity=0;leaving=false;Show();drift.Start();}
+    public void Rise(Rectangle a){baseline=a.Top+(a.Height-Height)/2;Location=new Point(a.Left+(a.Width-Width)/2,baseline+13);phase=energy=0;level=0;lift=13;velocity=0;Opacity=0;leaving=false;Show();drift.Start();}
     public void Fade(){if(Visible)leaving=true;}
     protected override void Dispose(bool d){if(d)drift.Dispose();base.Dispose(d);}
     protected override bool ShowWithoutActivation{get{return true;}}
@@ -149,8 +155,11 @@ class Indicator:Form {
     public static void Draw(Graphics g,string label,double time,double power){
         g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(Art.C(Art.Space));
-        Art.Box(g,1,1,61,19,9,0x090909,0x090909,0x363636);
-        Art.Wave(g,time,label=="Listening"?power:0);
+        Art.Glass(g,1,1,157,35,17,0x525258);
+        using(var pen=new Pen(Art.C(0x77777f)))g.DrawEllipse(pen,10,7,24,24);
+        Art.Mark(g,22,19);
+        if(label=="Listening" && power>.075)Art.Wave(g,time,power);
+        else Art.Txt(g,label=="Checking field…"?"Listening":label,51,10,13,0xd9d9df);
     }
     protected override void OnPaint(PaintEventArgs e){Draw(e.Graphics,state,phase,energy);}
 }
