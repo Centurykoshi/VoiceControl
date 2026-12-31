@@ -14,14 +14,14 @@ jobs:
       - name: Compile and check native windows
         shell: powershell
         run: |
+          .\build.ps1
+          $test = Start-Process .\VoiceControl.exe -ArgumentList '--test --preview' -Wait -PassThru
+          if ($test.ExitCode -ne 0) {throw "Offline test failed with exit code $($test.ExitCode)"}
           $f="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
           & "$f\csc.exe" /codepage:65001 /nologo /optimize+ /win32icon:VoiceControl.ico /platform:x64 /target:exe /main:BrowserProbe /out:BrowserProbe.exe /r:System.Web.Extensions.dll /r:System.Net.Http.dll /r:System.Security.dll "/r:$f\WPF\UIAutomationClient.dll" "/r:$f\WPF\UIAutomationTypes.dll" "/r:$f\WPF\WindowsBase.dll" *.cs .\tests\BrowserProbe.cs
           if ($LASTEXITCODE -ne 0) {throw "Browser fixture compile failed"}
           .\BrowserProbe.exe
           if ($LASTEXITCODE -ne 0) {throw "Browser probe failed with exit code $LASTEXITCODE"}
-          .\build.ps1
-          $test = Start-Process .\VoiceControl.exe -ArgumentList '--test --preview' -Wait -PassThru
-          if ($test.ExitCode -ne 0) {throw "Offline test failed with exit code $($test.ExitCode)"}
           Copy-Item notice.png docs/notice.png
           Copy-Item settings.png docs/voice-control.png
           Copy-Item dictation.png docs/dictation.png

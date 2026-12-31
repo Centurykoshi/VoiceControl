@@ -33,7 +33,7 @@ sealed class Transcript : IDisposable {
             measuredWidth=empty?0:width;
         }
         int visible=(int)Math.Ceiling(height)-limit;
-        int y=cy-visible/2+36;
+        int y=cy-visible/2+(empty && !recording?36:0);
         g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
         using(var path=new GraphicsPath()){
             path.AddEllipse(cx-210,cy-171,420,304);
@@ -43,8 +43,8 @@ sealed class Transcript : IDisposable {
                 g.FillPath(haze,path);
             }
         }
-        if(recording && energy>.075)Art.Wave(g,cx,y-43,time,energy);
-        else Art.Mark(g,cx,y-43,empty?38:26);
+        if(recording && !finishing)Art.Wave(g,cx,bounds.Bottom-38,time,energy);
+        else if(empty && !recording)Art.Mark(g,cx,y-43,38);
         var saved=g.Save();
         g.SetClip(new Rectangle(cx-width/2,y,width,visible+2),CombineMode.Intersect);
         using(var ink=new SolidBrush(Art.C(empty?0xc4c3ce:0xf3f3f6)))

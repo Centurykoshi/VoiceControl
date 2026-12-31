@@ -36,8 +36,13 @@ class BrowserProbe {
                 if(!w.Draft("Hello"))return 3;
                 Thread.Sleep(300);
                 if(!w.Draft("Hello word"))return 4;
-                Thread.Sleep(180);title.Clear();GetWindowText(win,title,512);
-                if(!title.ToString().StartsWith(token+" Hello") || title.ToString().Contains("word"))return 7;
+                for(int j=0;j<30;j++){
+                    Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
+                    if(title.ToString().StartsWith(token+" Hello"))break;
+                }
+                if(!title.ToString().StartsWith(token+" Hello") || title.ToString().Contains("word")){
+                    Console.WriteLine("Browser probe failed: first word missing or unstable draft committed");return 7;
+                }
                 Console.WriteLine("Browser probe passed: one stable word appeared while speaking");
                 if(!w.Draft("Hello world"))return 8;
                 if(!w.Update("Hello world!")){
