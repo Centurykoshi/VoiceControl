@@ -2,17 +2,23 @@
 
 A small, portable Windows dictation tool. Hold a shortcut while speaking or press once to start and again to finish. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.7/VoiceControl.exe)** · **v0.9.7** · 263,168 bytes (257 KiB) · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.7)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.8/VoiceControl.exe)** · **v0.9.8** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.8)
 
-[Verified immutable build mirror](https://github.com/Centurykoshi/VoiceControl/raw/9fa7ac91c2a1c060b8728b6c6ee7e360b7259d55/VoiceControl.exe)
+[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.8/SHA256SUMS.txt)
+
+Use the release download above. The executable in the source tree is an older preview.
 
 Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
 ![Voice Control settings](docs/voice-control.png)
 
-## What's new in v0.9.7
+## What's new in v0.9.8
 
-**Keyboard and mouse now have separate Hold and Toggle settings.** Click a mode in each row. The underline shows your selection. Your choices save automatically.
+Confirmed turns settle sooner after quiet pauses. The microphone adjusts to background noise. Long art-app insertions use smaller batches and recheck focus. If transcription fails after a preview appears, check **Review last missed dictation** in the tray menu.
+
+## Shortcuts
+
+**Keyboard and mouse have separate Hold and Toggle settings.** Click a mode in each row. The underline shows your selection. Your choices save automatically.
 
 | Mode | Start | Finish |
 | --- | --- | --- |
@@ -30,7 +36,7 @@ New installations use Caps Lock in Hold mode and leave the mouse shortcut off. E
 - **Custom shortcuts.** Click the current key under **Keyboard**, press your combination, and release. Press **Esc** to cancel. Right-click the button for the Caps Lock and function key presets.
 - **Autosave.** Settings save locally without closing the window. The API key and keyboard recorder wait half a second after the last change. Look for **Saved** in the footer. Use the top-right close button to hide the panel.
 - **Smaller listening graphic.** A narrower animated wave and a compact recording meter leave more room for your transcript.
-- **Live recovery.** If an established stream disconnects during a session, Voice Control keeps recording and tries to reconnect once. A full recording transcription after you finish covers potential gaps. Reconnection and recovery may use additional Gemini quota.
+- **Live recovery.** If an established stream disconnects during a session, Voice Control keeps recording and tries to reconnect up to three times. After a clean break between confirmed turns, it can use the reconnected result directly. Uncertain gaps still trigger a full recording pass. Reconnection and recovery may use additional Gemini quota.
 - **Updated settings.** Keyboard and mouse shortcuts are grouped together. Live typing and launch at sign-in have animated switches. The window adapts to the available desktop space. [View the compact layout](docs/compact.png).
 - **Recording feedback.** A smaller floating waveform responds to your voice. Three moving dots mean Voice Control is finishing the phrase.
 - **Transcript scrolling.** Scroll up to review earlier words while you speak. Scroll back to the bottom to follow new words again.
@@ -92,7 +98,7 @@ If you move or rename the executable, switch startup off before moving it and ba
 5. Wait for **Saved**, then close the panel to keep Voice Control running in the tray. Click an editable field in another application and use the same shortcut.
 6. Click the waveform tray icon to reopen settings, or right-click it to quit.
 
-A quick tap of Caps Lock changes capitalization in Hold mode. In Toggle mode it starts or stops dictation. Assigning an F-key or mouse side button replaces that input's normal action during dictation. Press **Esc** to cancel; previously inserted words remain. Long recordings use about 1.92 MB of raw audio per minute in memory, plus buffer overhead. In Toggle mode, check the recording indicator before walking away.
+A quick tap of Caps Lock changes capitalization in Hold mode. In Toggle mode it starts or stops dictation. Assigning an F-key or mouse side button replaces that input's normal action during dictation. Press **Esc** to cancel; previously inserted words remain. Ordinary dictation moves audio to an encrypted temporary file in roughly 30-second blocks. If temporary storage is unavailable the recording can grow in memory. In Toggle mode, check the recording indicator before walking away.
 
 ![Mouse shortcut settings](docs/mouse.png)
 
@@ -126,7 +132,7 @@ The app also blocks a new own-panel recording while its Gemini API key is focuse
 
 Regular dictation audio goes directly to Google under your Gemini API key. Gemini usage may incur charges or be subject to free-tier limits and provider data-use terms. Canceling cannot recall audio that has already been sent. Avoid using cloud dictation for sensitive or confidential information.
 
-Voice Control has no sign-up, application server, or saved audio/transcript files. Current practice and recovery text are held in memory while the app runs. Windows DPAPI encrypts the API key and preferences for the current Windows user at:
+Voice Control has no sign-up, application server, or permanent audio archive. Windows deletes the temporary file on close. DPAPI protects each block with additional random data scoped to this recording and held only in memory. Current practice and recovery text are held in memory while the app runs. Windows DPAPI encrypts the API key and preferences for the current Windows user at:
 
 `%LOCALAPPDATA%\Murmur\settings.bin`
 
@@ -137,7 +143,7 @@ The former Murmur name is retained in this path for upgrades. Other software run
 - The microphone uses 20 ms frames, with 640 ms of capture buffer capacity. Quiet frames receive bounded gain within the app; Windows volume is not changed.
 - During connection setup or network delays, up to five already captured frames may travel together. Live frames are normally sent immediately.
 - Editor updates run separately from speech recognition; when busy, the newest pending draft is retained. Overlapping holds retain recent drafts for stable-word checks.
-- After you finish, Voice Control normally waits 1.6 to 2.1 seconds for late words after a confirmed transcript. If more audio activity follows the last confirmation, it can wait longer and retry using the recording. Background noise can trigger this extra Gemini usage.
+- After you finish, Voice Control normally waits 0.6 to 1.5 seconds for late words after a confirmed transcript. If more audio activity follows the last confirmation, it can wait longer and retry using the recording. Background noise can trigger this extra Gemini usage.
 - Long fallback requests are split near quiet points at up to three minutes each. Words near a split may be imperfect.
 - If the waveform stays flat, check your default input, mute switch, sound level and Windows desktop microphone permissions. Try the app's own canvas first to distinguish recognition problems from an editor's insertion behavior.
 
@@ -153,11 +159,11 @@ $test.ExitCode
 
 The build uses the Windows .NET Framework C# compiler and system libraries. It verifies the executable's icon and enforces an 8 MB executable-size limit. The optional installed System.Speech component is loaded only for the local masked-field path.
 
-The [v0.9.7 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53012478176) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests check mixed Hold and Toggle modes, cleared bindings, shortcut recording, old settings migration, encrypted autosave, simulated stream interruption and both shortcut pickers and cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
+The [v0.9.8 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53025511054) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests check mixed Hold and Toggle modes, cleared bindings, shortcut recording, old settings migration, encrypted autosave, simulated stream interruption and both shortcut pickers and cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
 
 ## Verify the download
 
-Before running or rebuilding the v0.9.7 executable:
+Before running the v0.9.8 executable:
 
 ```powershell
 Get-FileHash .\VoiceControl.exe -Algorithm SHA256
@@ -166,7 +172,7 @@ Get-FileHash .\VoiceControl.exe -Algorithm SHA256
 Expected SHA-256:
 
 ```
-AD34760BC6E2C630E337BFA65327FC10F28AC02E8827886F2FD9752F2A719D01
+F5378949B2D20CA884285FEB02C638E257BC0172BE9E2F5F91B0A817DEA9ABF3
 ```
 
-See the [checked-in checksum](docs/preview-sha256.txt). The verified Windows build is [pinned to commit 9fa7ac9](https://github.com/Centurykoshi/VoiceControl/commit/9fa7ac91c2a1c060b8728b6c6ee7e360b7259d55), with the Windows icon checked in the actual executable.
+[Release source](https://github.com/Centurykoshi/VoiceControl/commit/d6d959fb4acb0fed048de150b911a35c615522a6)
