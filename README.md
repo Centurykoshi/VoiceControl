@@ -2,7 +2,7 @@
 
 Hold a key to dictate into a Windows text field. With live typing enabled, words appear as you speak.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/main/VoiceControl.exe)** · v0.5.2 · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.5.2/VoiceControl.exe)** · [v0.5.2 release and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.5.2) · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
 
