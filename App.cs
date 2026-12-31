@@ -150,6 +150,8 @@ partial class VoiceControl:Form {
     bool liveSaved=true;
     int previewKey=20,heldKey;
     string trialKey="";
+    bool CredentialEntryActive {get{return secret.Focused || !secret.UseSystemPasswordChar;}}
+    void RevealCredential(){CancelPanelForCredential();secret.UseSystemPasswordChar=false;}
     static bool ValidKey(string value){return value.Length>=15 && !value.Any(c=>c<=32||c>126);}
     void UpdateLive(bool on){
         live.enabledLive=on;
@@ -193,10 +195,10 @@ partial class VoiceControl:Form {
         secret.BackColor=Art.C(0x161619);secret.ForeColor=Color.White;secret.UseSystemPasswordChar=true;secret.AccessibleName="Gemini API key";sky.Controls.Add(secret);
         var reveal=Btn("",386,195,32,32,5,()=>{});
         reveal.AccessibleName="Hold to show API key";
-        reveal.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left)secret.UseSystemPasswordChar=false;};
+        reveal.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left)RevealCredential();};
         reveal.MouseUp+=(s,e)=>secret.UseSystemPasswordChar=true;
         reveal.MouseCaptureChanged+=(s,e)=>{if(!reveal.Capture)secret.UseSystemPasswordChar=true;};
-        reveal.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Space)secret.UseSystemPasswordChar=false;};
+        reveal.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Space)RevealCredential();};
         reveal.KeyUp+=(s,e)=>secret.UseSystemPasswordChar=true;
         reveal.LostFocus+=(s,e)=>secret.UseSystemPasswordChar=true;
         Deactivate+=(s,e)=>secret.UseSystemPasswordChar=true;
@@ -205,7 +207,7 @@ partial class VoiceControl:Form {
             sky.ready=key!="" && trialKey==key;
             sky.Invalidate();
         };
-        secret.GotFocus+=(s,e)=>{sky.focused=true;sky.Invalidate();};
+        secret.GotFocus+=(s,e)=>{CancelPanelForCredential();sky.focused=true;sky.Invalidate();};
         secret.LostFocus+=(s,e)=>{sky.focused=false;sky.Invalidate();};
         forget=Btn("Forget key",338,156,88,29,0,Forget);forget.Visible=false;
         sky.VisibleChanged+=(s,e)=>forget.Visible=key.Length>0;
@@ -338,7 +340,7 @@ partial class VoiceControl:Form {
             }
             bool local=Target.GetForegroundWindow()==Handle;
             int bound=local?secondary.SelectedIndex:mouseButton;
-            if(msg==(IntPtr)0x20B && button==bound && bound!=0 && (local?trialKey.Length>0:key.Length>0) &&
+            if(msg==(IntPtr)0x20B && button==bound && bound!=0 && (local?trialKey.Length>0 && !CredentialEntryActive:key.Length>0) &&
                     !held && heldMouse==0){
                 heldMouse=button;var win=Target.GetForegroundWindow();clock.Restart();
                 BeginInvoke((Action)(()=>BeginSession(win)));
@@ -355,10 +357,10 @@ partial class VoiceControl:Form {
             if(current!=null && k!=vk && !up && k!=27)
                 foreach(var t in pending)if(!t.panel)t.audio.Touched=true;
             bool local=Target.GetForegroundWindow()==Handle;
-            if(local && !held && k==previewKey && trialKey.Length==0 && !up)
+            if(local && !CredentialEntryActive && !held && k==previewKey && trialKey.Length==0 && !up)
                 BeginInvoke((Action)(()=>status.Text="Paste your Gemini API key to try dictation."));
             if(!up && k!=vk && k!=previewKey)BreakPhrase();
-            bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0:key.Length>0));
+            bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0 && !CredentialEntryActive:key.Length>0));
             if(matches){
                 if(!up && !held && heldMouse==0){
                     held=true;heldKey=k;var win=Target.GetForegroundWindow();clock.Restart();
@@ -381,6 +383,7 @@ partial class VoiceControl:Form {
                 if(!Checks.CatchUp())return 29;
                 if(!Checks.SlowEditor())return 28;
                 if(!Checks.Audio())return 24;
+                if(!LocalRecognitionTests.Run() || !Speech.CheckLocalCaptureCleanup())return 31;
                 if(!Checks.Drafts())return 25;
                 string field="";int count=0;
                 var sim=new Speech{Writer=new LiveWriter((old,t)=>{
@@ -415,6 +418,7 @@ partial class VoiceControl:Form {
                     }
                     if(!f.CheckTransitions())return 13;
                     f.timer.Tick+=(s,e)=>f.TickSession();
+                    if(!f.CheckCredentialCaptureGuard())return 32;
                     if(!f.TestOverlap())return 26;
                     if(f.ClientSize.Width<800 || f.ClientSize.Height!=684 || f.sky.Canvas.Left!=448 || !f.live.enabledLive)return 19;
                     f.UpdateLive(false);if(f.live.enabledLive)return 20;

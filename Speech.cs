@@ -303,9 +303,9 @@ partial class Speech {
         return System.Reflection.Assembly.Load("System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
     }
     internal async Task<string> LocalOnly(Task capture){
-        await capture.ConfigureAwait(false);
         byte[] wav=null;
         try{
+            await capture.ConfigureAwait(false);
             Cancel.Token.ThrowIfCancellationRequested();
             if(pcm.Length<1600 || volume.Highest==0)return "";
             var lib=LocalSpeech();
@@ -315,17 +315,10 @@ partial class Speech {
             try{wav=Wave(raw);}finally{Array.Clear(raw,0,raw.Length);}
             using(var input=new MemoryStream(wav,false))
             using(var resource=(IDisposable)Activator.CreateInstance(type)){
-                dynamic engine=resource;
-                engine.LoadGrammar((dynamic)Activator.CreateInstance(grammar));
-                engine.SetInputToWaveStream(input);
-                var words=new List<string>();
-                while(true){
-                    Cancel.Token.ThrowIfCancellationRequested();
-                    dynamic phrase=engine.Recognize(TimeSpan.FromSeconds(120));
-                    if(phrase==null)break;
-                    words.Add((string)phrase.Text);
-                }
-                return String.Join(" ",words);
+                // A finite WAV is consumed by one multiple-recognition operation.
+                // Calling Recognize again after EOF can throw even after valid speech.
+                object multiple=Enum.Parse(lib.GetType("System.Speech.Recognition.RecognizeMode",true),"Multiple");
+                return await LocalRecognition.Read(resource,input,Activator.CreateInstance(grammar),multiple,Cancel.Token,150000).ConfigureAwait(false);
             }
         }catch(OperationCanceledException){throw;}
         catch(Exception cause){throw new IOException("Local dictation unavailable. Check your Windows speech language pack.",cause);}

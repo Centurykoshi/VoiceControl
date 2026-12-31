@@ -114,13 +114,19 @@ partial class Speech {
         using(var synth=(IDisposable)Activator.CreateInstance(synthType)){
             dynamic voice=synth;
             voice.SetOutputToAudioStream(sample.pcm,format);
-            voice.Speak("Hello world. This is a simple test.");
+            dynamic prompt=Activator.CreateInstance(lib.GetType("System.Speech.Synthesis.PromptBuilder",true));
+            prompt.AppendText("Hello world.");
+            prompt.AppendBreak(TimeSpan.FromMilliseconds(1200));
+            prompt.AppendText("This is a simple test.");
+            voice.Speak(prompt);
             voice.SetOutputToNull();
         }
         var frame=sample.pcm.ToArray();
         sample.volume.Process(frame);
         var job=System.Threading.Tasks.Task.Run(()=>sample.LocalOnly(System.Threading.Tasks.Task.FromResult(true)));
-        if(!job.Wait(20000) || String.IsNullOrWhiteSpace(job.Result) || sample.Fallback ||
+        if(!job.Wait(30000) || String.IsNullOrWhiteSpace(job.Result) ||
+            job.Result.IndexOf("hello",StringComparison.OrdinalIgnoreCase)<0 ||
+            job.Result.IndexOf("test",StringComparison.OrdinalIgnoreCase)<0 || sample.Fallback ||
             sample.Transcript.Length!=0 || Array.Exists(sample.pcm.GetBuffer(),b=>b!=0))
             throw new Exception("Local recognition or cleanup failed");
         Console.WriteLine("Browser probe passed: offline synthetic speech recognized and audio cleared");

@@ -42,6 +42,8 @@ partial class VoiceControl {
     void BeginSession(IntPtr win){
         if(pressed!=null || quitting)return;
         bool local=win==Handle;
+        // Never open the microphone for dictation into our API credential field.
+        if(local && CredentialEntryActive)return;
         if(local && !ValidKey(trialKey)){status.Text="Enter a valid Gemini API key.";return;}
         if(!local && key=="")return;
         var take=new Take{panel=local,window=win,key=local?trialKey:key,live=local?live.enabledLive:liveSaved,
@@ -88,6 +90,18 @@ partial class VoiceControl {
             if(current==null){timer.Stop();page.recording=false;badge.Fade();}
             if(keyboard && heldKey==20){keybd_event(20,0,0,UIntPtr.Zero);keybd_event(20,0,2,UIntPtr.Zero);}
         }else StartProcessing(t);
+    }
+    // Stop only the still-held own-panel take; previous external results are independent.
+    void CancelPanelForCredential(){
+        var t=pressed;
+        if(t==null || !t.panel)return;
+        pressed=null;
+        t.audio.Cancel.Cancel();t.audio.Stop.Set();
+        if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
+        if(lastPanel)BreakPhrase();
+        if(current==null || current==t){page.recording=false;page.finishing=false;}
+        if(current==null)timer.Stop();
+        status.Text="Dictation stopped while editing your API key.";
     }
     void Abort(){
         BreakPhrase();pressed=null;
@@ -160,7 +174,7 @@ partial class VoiceControl {
                 if(t.target!=null && t.target.Password)Report(t,"Password entry paused. Check the focused field.");
                 else{page.Text=result;Report(t,"Insertion paused. Right-click the transcript to copy it.");}
             }
-        }catch(OperationCanceledException){Report(t,"Gemini timed out.");}
+        }catch(OperationCanceledException){Report(t,t.target!=null && t.target.Password?"Local Windows dictation timed out.":"Gemini timed out.");}
         catch(IOException e){Report(t,e.Message);}
         catch{Report(t,"Could not transcribe. Check the connection and Gemini key.");}
         finally{

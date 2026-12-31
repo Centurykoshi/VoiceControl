@@ -129,6 +129,50 @@ static class Checks {
 }
 
 partial class VoiceControl {
+    // Own API key entry is not a cloud dictation destination, even when revealed.
+    bool CheckCredentialCaptureGuard(){
+        int captures=0;
+        fakeCapture=()=>{captures++;return Task.FromResult(true);};
+        trialKey="offline-test-only";
+        var home=Location;
+        try{
+            Location=new System.Drawing.Point(20,20);Show();secret.Focus();Application.DoEvents();
+            if(!secret.Focused)return false;
+            BeginSession(Handle);
+            secret.UseSystemPasswordChar=false;
+            BeginSession(Handle);
+            live.Focus();Application.DoEvents();
+            if(secret.Focused)return false;
+            BeginSession(Handle);
+            if(captures!=0 || current!=null || pressed!=null)return false;
+            secret.UseSystemPasswordChar=true;
+            BeginSession(Handle);
+            var first=pressed;
+            if(captures!=1 || first==null)return false;
+            secret.Focus();Application.DoEvents();
+            if(pressed!=null || current!=null || !first.done.Task.IsCompleted || first.done.Task.Result)return false;
+            live.Focus();Application.DoEvents();
+            BeginSession(Handle);
+            var second=pressed;
+            if(captures!=2 || second==null)return false;
+            RevealCredential();
+            if(pressed!=null || current!=null || !second.done.Task.IsCompleted || second.done.Task.Result)return false;
+            secret.UseSystemPasswordChar=true;
+            var result=new TaskCompletionSource<string>();
+            fakeResult=t=>result.Task;
+            BeginSession(Handle);
+            var running=pressed;
+            if(captures!=3 || running==null)return false;
+            StartProcessing(running);
+            RevealCredential();result.SetResult("not inserted");
+            for(int i=0;i<50 && current!=null;i++){Application.DoEvents();System.Threading.Thread.Sleep(5);}
+            if(current!=null || pressed!=null || !running.done.Task.IsCompleted || running.done.Task.Result || page.Text.Contains("not inserted"))return false;
+            var external=new Take{panel=false,capture=Task.FromResult(true)};
+            pressed=external;pending.Add(external);
+            RevealCredential();
+            return pressed==external && !external.audio.Cancel.IsCancellationRequested && !external.audio.Stop.WaitOne(0);
+        }finally{Abort();secret.UseSystemPasswordChar=true;ActiveControl=null;Hide();Location=home;fakeCapture=null;fakeResult=null;trialKey="";}
+    }
     // Drive actual shortcut lifecycle without opening a microphone or network.
     bool TestOverlap(){
         int captures=0;
@@ -157,5 +201,71 @@ partial class VoiceControl {
         BeginSession(Handle);Abort();
         fakeResult=null;fakeCapture=null;trialKey="";page.Text="";
         return pending.Count==0 && !timer.Enabled;
+    }
+}
+
+// Deterministic event lifecycle fixture: no installed recognizer, audio device, or cloud.
+internal enum LocalFixtureMode { Multiple }
+internal sealed class LocalFixtureResult { public string Text {get;set;} }
+internal sealed class LocalFixtureWord:EventArgs {
+    public LocalFixtureResult Result {get;set;}
+}
+internal sealed class LocalFixtureEnd:System.ComponentModel.AsyncCompletedEventArgs {
+    public bool InputStreamEnded {get;private set;}
+    public LocalFixtureEnd(bool ended,Exception error,bool cancelled):base(error,cancelled,null){InputStreamEnded=ended;}
+}
+internal sealed class LocalFixtureEngine {
+    public event EventHandler<LocalFixtureWord> SpeechRecognized;
+    public event EventHandler<LocalFixtureEnd> RecognizeCompleted;
+    public int Started,Stopped,Behavior;
+    bool grammar,input;
+    public int Listeners {get{return (SpeechRecognized==null?0:SpeechRecognized.GetInvocationList().Length)+(RecognizeCompleted==null?0:RecognizeCompleted.GetInvocationList().Length);}}
+    public void LoadGrammar(object g){grammar=g!=null;}
+    public void SetInputToWaveStream(System.IO.Stream s){input=grammar && s.CanRead && s.Position==0;}
+    public void RecognizeAsync(LocalFixtureMode mode){
+        if(!grammar||!input||mode!=LocalFixtureMode.Multiple||++Started!=1)throw new Exception("not one initialized stream");
+        if(Behavior==1)return;
+        if(Behavior==2){RecognizeCompleted(this,new LocalFixtureEnd(false,new InvalidOperationException("fixture"),false));return;}
+        if(Behavior==3){RecognizeCompleted(this,new LocalFixtureEnd(false,null,false));return;}
+        SpeechRecognized(this,new LocalFixtureWord{Result=new LocalFixtureResult{Text="first phrase"}});
+        SpeechRecognized(this,new LocalFixtureWord{Result=new LocalFixtureResult{Text="second phrase"}});
+        RecognizeCompleted(this,new LocalFixtureEnd(true,null,false));
+    }
+    public void RecognizeAsyncCancel(){Stopped++;RecognizeCompleted(this,new LocalFixtureEnd(false,null,true));}
+}
+internal static class LocalRecognitionTests {
+    internal static bool Run(){
+        using(var wav=new System.IO.MemoryStream(new byte[64])){
+            var one=new LocalFixtureEngine();
+            if(LocalRecognition.Read(one,wav,new object(),LocalFixtureMode.Multiple,System.Threading.CancellationToken.None,1000).Result!="first phrase second phrase" || one.Started!=1 || one.Stopped!=0 || one.Listeners!=0)return false;
+            foreach(int behavior in new[]{2,3}){
+                var fail=new LocalFixtureEngine{Behavior=behavior};
+                try{LocalRecognition.Read(fail,wav,new object(),LocalFixtureMode.Multiple,System.Threading.CancellationToken.None,1000).Wait();return false;}
+                catch(AggregateException){if(fail.Started!=1||fail.Listeners!=0)return false;}
+            }
+            var timeout=new LocalFixtureEngine{Behavior=1};
+            try{LocalRecognition.Read(timeout,wav,new object(),LocalFixtureMode.Multiple,System.Threading.CancellationToken.None,25).Wait();return false;}
+            catch(AggregateException){if(timeout.Started!=1||timeout.Stopped!=1||timeout.Listeners!=0)return false;}
+            using(var canceled=new System.Threading.CancellationTokenSource()){
+                var stopped=new LocalFixtureEngine{Behavior=1};
+                var job=LocalRecognition.Read(stopped,wav,new object(),LocalFixtureMode.Multiple,canceled.Token,1000);
+                canceled.Cancel();
+                try{job.Wait();return false;}
+                catch(AggregateException){if(!job.IsCanceled||stopped.Started!=1||stopped.Stopped!=1||stopped.Listeners!=0)return false;}
+            }
+            return true;
+        }
+    }
+}
+partial class Speech {
+    internal static bool CheckLocalCaptureCleanup(){
+        var sample=new Speech();
+        var bytes=new byte[]{1,2,3,4};
+        sample.pcm.Write(bytes,0,bytes.Length);sample.queue.Add(bytes);
+        var capture=new TaskCompletionSource<bool>();capture.SetException(new System.IO.IOException("synthetic capture fault"));
+        try{sample.LocalOnly(capture.Task).Wait();return false;}
+        catch(AggregateException){
+            return Array.TrueForAll(sample.pcm.GetBuffer(),b=>b==0)&&Array.TrueForAll(bytes,b=>b==0)&&sample.queue.Count==0&&!sample.Fallback&&sample.Transcript.Length==0;
+        }
     }
 }
