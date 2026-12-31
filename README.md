@@ -2,9 +2,9 @@
 
 A small, portable Windows dictation tool. Hold a shortcut while speaking or press once to start and again to finish. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.8/VoiceControl.exe)** · **v0.9.8** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.8)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.9/VoiceControl.exe)** · **v0.9.9** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.9)
 
-[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.8/SHA256SUMS.txt)
+[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.9/SHA256SUMS.txt)
 
 Use the release download above. The executable in the source tree is an older preview.
 
@@ -12,9 +12,17 @@ Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework
 
 ![Voice Control settings](docs/voice-control.png)
 
-## What's new in v0.9.8
+## What's new in v0.9.9
 
-Confirmed turns settle sooner after quiet pauses. The microphone adjusts to background noise. Long art-app insertions use smaller batches and recheck focus. If transcription fails after a preview appears, check **Review last missed dictation** in the tray menu.
+Open **Voice** at the bottom of Settings or choose **Voice preferences** from the tray. Changes save automatically and apply to your next recording.
+
+- **Natural** keeps repetitions, false starts and filler words. This is the default on new installations. Each confirmed phrase is added to the previous ones. Try this first for long, mixed Hindi and English dictation.
+- **Smart** lets Gemini clean up filler words, punctuation and grammar. Existing installations keep Smart on upgrade. Gemini can revise earlier words in the same session. If it changes something you wanted to keep, choose **Review before rewrite** from the tray to see the most recent saved snapshot in the panel. This replaces the panel text, leaves the original app alone and is available only until you quit.
+- **Personal vocabulary** accepts one spelling per line, up to 1,000 terms of 100 characters each. Add names and technical terms in the script you want. Voice Control sends these terms to Google with cloud transcription, including fallback requests. Avoid secrets. Clear the list to stop sharing it. Windows encrypts the preferences in `%LOCALAPPDATA%\Murmur\voice.bin` separately from the API key. Forget key leaves these preferences intact.
+
+Live typing uses [Gemini Transcribe Live](https://aistudio.google.com/docs/live-api/live-transcribe) with automatic multilingual detection. When live typing is off or recovery needs a second pass, the app asks Flash-Lite to follow your mode and preserve language switches. Results can differ between models.
+
+For hands-free pauses, select **Toggle**, press once to start, then press again after the last word. Quiet speech receives a short sensitivity boost after a stronger syllable. The meter eases down between words. When you resume before a previous result arrives, the app checks for another confirmation and can retry using the recording. If recognition fails, check **Review last missed dictation** in the tray.
 
 ## Shortcuts
 
@@ -143,7 +151,7 @@ The former Murmur name is retained in this path for upgrades. Other software run
 - The microphone uses 20 ms frames, with 640 ms of capture buffer capacity. Quiet frames receive bounded gain within the app; Windows volume is not changed.
 - During connection setup or network delays, up to five already captured frames may travel together. Live frames are normally sent immediately.
 - Editor updates run separately from speech recognition; when busy, the newest pending draft is retained. Overlapping holds retain recent drafts for stable-word checks.
-- After you finish, Voice Control normally waits 0.6 to 1.5 seconds for late words after a confirmed transcript. If more audio activity follows the last confirmation, it can wait longer and retry using the recording. Background noise can trigger this extra Gemini usage.
+- After you finish, Voice Control normally waits 0.95 to 1.8 seconds for late words after a confirmed transcript. If more audio activity follows the last confirmation, it can wait longer and retry using the recording. Background noise can trigger this extra Gemini usage.
 - Long fallback requests are split near quiet points at up to three minutes each. Words near a split may be imperfect.
 - If the waveform stays flat, check your default input, mute switch, sound level and Windows desktop microphone permissions. Try the app's own canvas first to distinguish recognition problems from an editor's insertion behavior.
 
@@ -159,11 +167,11 @@ $test.ExitCode
 
 The build uses the Windows .NET Framework C# compiler and system libraries. It verifies the executable's icon and enforces an 8 MB executable-size limit. The optional installed System.Speech component is loaded only for the local masked-field path.
 
-The [v0.9.8 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53025511054) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests check mixed Hold and Toggle modes, cleared bindings, shortcut recording, old settings migration, encrypted autosave, simulated stream interruption and both shortcut pickers and cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
+The [v0.9.9 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53044545452) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. An Edge test exercises resumed typing and verified corrections in a local editable field. Tests check mixed Hold and Toggle modes, cleared bindings, shortcut recording, old settings migration, encrypted autosave, simulated stream interruption and both shortcut pickers and cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
 
 ## Verify the download
 
-Before running the v0.9.8 executable:
+Before running the v0.9.9 executable:
 
 ```powershell
 Get-FileHash .\VoiceControl.exe -Algorithm SHA256
@@ -172,7 +180,7 @@ Get-FileHash .\VoiceControl.exe -Algorithm SHA256
 Expected SHA-256:
 
 ```
-F5378949B2D20CA884285FEB02C638E257BC0172BE9E2F5F91B0A817DEA9ABF3
+88D08335A3FFF4D2D46E62D8CDFA83C6EE09627FA3C9332243867E12A97220A6
 ```
 
-[Release source](https://github.com/Centurykoshi/VoiceControl/commit/d6d959fb4acb0fed048de150b911a35c615522a6)
+[Release source](https://github.com/Centurykoshi/VoiceControl/commit/fd55245ba386770ce2a9423cb79a5bc29aac2b59)
