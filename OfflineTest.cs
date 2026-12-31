@@ -162,9 +162,9 @@ static class Checks {
     }
     public static bool Overlays(){
         var left=new System.Drawing.Rectangle(-1920,40,1920,1040);
-        if(Indicator.BottomCenter(left)!=new System.Drawing.Point(-1010,1030))return false;
+        if(Indicator.BottomCenter(left)!=new System.Drawing.Point(-1002,1032))return false;
         if(Notice.VisibilityAt(0)!=0 || Notice.VisibilityAt(400)!=1 || Notice.VisibilityAt(3750)!=0)return false;
-        using(var image=new System.Drawing.Bitmap(100,28))using(var g=System.Drawing.Graphics.FromImage(image)){
+        using(var image=new System.Drawing.Bitmap(84,26))using(var g=System.Drawing.Graphics.FromImage(image)){
             Indicator.Draw(g,"Listening",.6,.8);
             if(image.GetPixel(0,0).A!=0 || image.GetPixel(50,14).A<225)return false;
             bool blended=false;
@@ -191,6 +191,8 @@ partial class VoiceControl {
         try{
             Location=new System.Drawing.Point(20,20);Show();secret.Focus();Application.DoEvents();
             if(!secret.Focused)return false;
+              if(!ShortcutPopup.Check(live,shortcut,secondary))return false;
+              secret.Focus();Application.DoEvents();
             BeginSession(Handle);
             secret.UseSystemPasswordChar=false;
             BeginSession(Handle);

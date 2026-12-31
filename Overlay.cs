@@ -56,39 +56,46 @@ abstract class Overlay:Form {
 
 sealed class Indicator:Overlay {
     public int level;public string state="Listening";
-    double energy,phase,alpha;
+    double energy,phase,alpha,blend;string prior="Listening";
     Point anchor;
     bool leaving;
     readonly Timer drift=new Timer{Interval=20};
-    public Indicator():base(100,28){
+    public Indicator():base(84,26){
         drift.Tick+=(s,e)=>{
             phase+=.02;
+            if(prior!=state){prior=state;blend=.72;}
+            blend=Math.Min(1,blend+.055);
             double power=Speech.Meter(level);
             energy+=(power>energy?.42:.08)*(power-energy);
             alpha=Motion.Clamp(alpha+(leaving?-.15:.16));
             if(leaving && alpha<=0){drift.Stop();Hide();return;}
-            Present(anchor,alpha);
+            Present(anchor,alpha*blend);
         };
     }
     internal static Point BottomCenter(Rectangle area){
-        return new Point(area.Left+(area.Width-100)/2,area.Bottom-28-22);
+        return new Point(area.Left+(area.Width-84)/2,area.Bottom-26-22);
     }
     public void Rise(Rectangle area){
-        anchor=BottomCenter(area);phase=energy=0;level=0;alpha=.1;leaving=false;
-        Location=anchor;Present(anchor,alpha);Show();drift.Start();
+        anchor=BottomCenter(area);phase=energy=0;blend=1;level=0;alpha=.1;leaving=false;
+        Location=anchor;Present(anchor,alpha*blend);Show();drift.Start();
     }
     public void Fade(){if(Visible)leaving=true;}
     protected override void Dispose(bool d){if(d)drift.Dispose();base.Dispose(d);}
     public static void Draw(Graphics g,string label,double time,double power){
         g.Clear(Color.Transparent);
         g.SmoothingMode=SmoothingMode.AntiAlias;
-        Glass(g,100,28,12);
-        if((label=="Listening" || label=="Recording" || label=="Live typing") && power>.075)Art.Wave(g,50,14,time,power);
+        Glass(g,84,26,11);
+        if(label.StartsWith("Finishing")){
+            for(int i=0;i<3;i++){
+                float h=(float)(1.8+1.4*(.5+.5*Math.Sin(time*10-i)));
+                using(var brush=new SolidBrush(Art.C(0xe4dfff)))g.FillEllipse(brush,42+9*(i-1)-h,13-h,h*2,h*2);
+            }
+        }else if((label=="Listening" || label=="Recording" || label=="Live typing") && power>.075)Art.Wave(g,42,13,time,power);
         else{
             g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
-            using(var font=new Font("Segoe UI",12,GraphicsUnit.Pixel))
+            using(var font=new Font("Segoe UI",11,GraphicsUnit.Pixel))
             using(var format=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
-                g.DrawString(label=="Checking field…"?"Listening":label,font,Brushes.White,new RectangleF(0,0,100,27),format);
+                g.DrawString(label=="Checking field…"?"Listening":label,font,Brushes.White,new RectangleF(0,0,84,25),format);
         }
     }
     protected override void PaintFrame(Graphics g){Draw(g,state,phase,energy);}
@@ -107,7 +114,7 @@ sealed class Notice:Overlay {
         double ms=clock.Elapsed.TotalMilliseconds;
         if(ms>=3750){frames.Stop();Hide();return;}
         double v=VisibilityAt(ms);
-        if(ms<255 || ms>=3460)Present(new Point(area.Right-Width-18+(int)(76*(1-v)),area.Bottom-Height-22),v);
+        if(ms<255 || ms>=3460)Present(new Point(area.Right-Width-18,area.Bottom-Height-22+(int)(18*(1-v))),v);
     }
     public void Dismiss(){frames.Stop();if(Visible)Hide();}
     public void Slide(string text,Rectangle work){
@@ -118,10 +125,11 @@ sealed class Notice:Overlay {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         Glass(g,340,90,15);
         Art.Mark(g,26,22,18);
+        using(var line=new Pen(Art.C(0x504c61)))g.DrawLine(line,151,22,319,22);
         Art.Txt(g,"Voice Control",44,13,13,0xf3f3f6,true);
         using(var font=new Font("Segoe UI",13,GraphicsUnit.Pixel))
         using(var brush=new SolidBrush(Art.C(0xd6d6dd)))
-            g.DrawString(text,font,brush,new RectangleF(17,37,306,48));
+            g.DrawString(text,font,brush,new RectangleF(17,34,306,52));
     }
     protected override void PaintFrame(Graphics g){Draw(g,message);}
     protected override void Dispose(bool d){if(d)frames.Dispose();base.Dispose(d);}

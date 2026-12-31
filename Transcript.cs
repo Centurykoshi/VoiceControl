@@ -9,8 +9,11 @@ sealed class Transcript : IDisposable {
     readonly Font prompt=new Font("Segoe UI",20,GraphicsUnit.Pixel);
     readonly StringFormat format=new StringFormat{Alignment=StringAlignment.Center};
     int offset,limit,measuredWidth;
+    bool follow=true;
     float height,visualY=float.NaN;
     int secondary;
+    readonly System.Diagnostics.Stopwatch changeMode=new System.Diagnostics.Stopwatch();
+    string lastLabel="";
     readonly System.Diagnostics.Stopwatch reveal=new System.Diagnostics.Stopwatch();
     int changed;
     public Action Actions;
@@ -35,6 +38,7 @@ sealed class Transcript : IDisposable {
             changed=0;
             while(changed<value.Length && changed<this.value.Length && this.value[changed]==value[changed])changed++;
             while(changed>0 && changed<value.Length && !Char.IsWhiteSpace(value[changed-1]))changed--;
+            if(value.Length==0 || !recording)follow=true;
             this.value=value;measuredWidth=0;
             if(Actions!=null)Actions();
             reveal.Restart();
@@ -42,14 +46,20 @@ sealed class Transcript : IDisposable {
     }
     public void Scroll(int delta){
         offset=Math.Max(0,Math.Min(limit,offset-Math.Sign(delta)*72));
+        follow=offset==limit;
     }
     public void Draw(Graphics g,Rectangle bounds,string shortcut,double time){
         int cx=bounds.Left+bounds.Width/2,cy=bounds.Top+bounds.Height/2;
-        int width=bounds.Width-80;
+        int width=bounds.Width-(bounds.Width<420?42:80);
         string label=recording?(finishing?"Finishing":mode):"Transcript";
-        using(var dot=new SolidBrush(Art.C(recording?0xd3c6ff:0x82808e)))g.FillEllipse(dot,bounds.Left+25,bounds.Top+32,7,7);
-        Art.Txt(g,label,bounds.Left+41,bounds.Top+25,14,0xe3e1ee,true);
-        if(recording)Art.Txt(g,(elapsedSeconds/60).ToString("00")+":"+(elapsedSeconds%60).ToString("00"),bounds.Left+147,bounds.Top+26,13,0xc3bfd7);
+        if(lastLabel!=label){lastLabel=label;changeMode.Restart();}
+        double pulse=recording && !finishing?.5+.5*Math.Sin(time*4):0;
+        if(recording)using(var ring=new SolidBrush(Color.FromArgb((int)(22+24*pulse),204,191,250)))
+            g.FillEllipse(ring,bounds.Left+17,bounds.Top+29,13,13);
+        using(var dot=new SolidBrush(Art.C(recording?0xd3c6ff:0x82808e)))g.FillEllipse(dot,bounds.Left+20,bounds.Top+32,7,7);
+        double ease=System.Windows.Forms.SystemInformation.IsMenuAnimationEnabled?Motion.Smooth(changeMode.Elapsed.TotalMilliseconds/150):1;
+        Art.Txt(g,label,bounds.Left+36,bounds.Top+25+(int)(3*(1-ease)),14,Soft.Mix(0xbcbacd,0xe3e1ee,ease),true);
+        if(recording)Art.Txt(g,(elapsedSeconds/60).ToString("00")+":"+(elapsedSeconds%60).ToString("00"),bounds.Left+128,bounds.Top+26,13,0xc3bfd7);
         bool empty=value.Length==0;
         if(!recording && (empty || preview)){
             GlassWave.Draw(g,bounds,secondary==0?shortcut:"Mouse "+(secondary+3),time);
@@ -61,7 +71,7 @@ sealed class Transcript : IDisposable {
         if(empty || measuredWidth!=width){
             height=g.MeasureString(caption,font,width,format).Height;
             limit=Math.Max(0,(int)Math.Ceiling(height)-bounds.Height+190);
-            offset=limit;
+            offset=follow?limit:Math.Min(offset,limit);
             measuredWidth=empty?0:width;
         }
         int visible=(int)Math.Ceiling(height)-limit;
@@ -85,7 +95,11 @@ sealed class Transcript : IDisposable {
                 g.FillPath(haze,path);
             }
         }
-        if(recording && !finishing)Art.Wave(g,cx,bounds.Bottom-38,time,energy);
+        if(recording){
+            double power=finishing?0:energy;
+            Art.Glass(g,cx-49,bounds.Bottom-58,98,32,15,0x58546d);
+            Art.Wave(g,cx,bounds.Bottom-42,time,power);
+        }
         if(!empty && !recording){
             using(var align=new StringFormat{Alignment=StringAlignment.Center})
             using(var ink=new SolidBrush(Art.C(0xaaa6be)))

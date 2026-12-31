@@ -215,7 +215,8 @@ partial class VoiceControl:Form {
         var b=new Soft{Text=t,Location=new Point(x,y),Size=new Size(w,h),style=style};
         sky.Controls.Add(b);b.Click+=(s,e)=>click();return b;
     }
-    public VoiceControl(bool test,bool atLogon=false){
+    public VoiceControl(bool test,bool atLogon=false,Size? previewSize=null){
+        if(test && previewSize.HasValue){sky.Dispose();sky=new Surface(previewSize.Value);}
         Text="Voice Control";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10);ClientSize=sky.Size;Controls.Add(sky);
         HandleCreated+=(s,e)=>{
@@ -227,9 +228,9 @@ partial class VoiceControl:Form {
         sky.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left && e.Y<46){EndTransition();ReleaseCapture();SendMessage(Handle,161,(IntPtr)2,IntPtr.Zero);}};
         Btn("–",sky.Width-80,5,38,36,6,()=>WindowState=FormWindowState.Minimized).AccessibleName="Minimize";
         Btn("×",sky.Width-42,5,38,36,4,HideSoft).AccessibleName="Hide window";
-        secret.Location=new Point(38,200);secret.Width=338;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
+        secret.Location=new Point(31,151);secret.Width=277;secret.AutoSize=false;secret.Height=24;secret.Font=new Font("Segoe UI",11);secret.BorderStyle=BorderStyle.None;
         secret.BackColor=Art.C(0x161619);secret.ForeColor=Color.White;secret.UseSystemPasswordChar=true;secret.AccessibleName="Gemini API key";sky.Controls.Add(secret);
-        var reveal=Btn("",386,195,32,32,5,()=>{});
+        var reveal=Btn("",313,146,32,32,5,()=>{});
         reveal.AccessibleName="Hold to show API key";
         reveal.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left)RevealCredential();};
         reveal.MouseUp+=(s,e)=>secret.UseSystemPasswordChar=true;
@@ -245,18 +246,13 @@ partial class VoiceControl:Form {
         };
         secret.GotFocus+=(s,e)=>{CancelPanelForCredential();sky.focused=true;sky.Invalidate();};
         secret.LostFocus+=(s,e)=>{sky.focused=false;sky.Invalidate();};
-        forget=Btn("Forget key",338,156,88,29,0,Forget);forget.Visible=false;
+        forget=Btn("Forget key",261,109,88,29,0,Forget);forget.Visible=false;
         sky.VisibleChanged+=(s,e)=>forget.Visible=key.Length>0;
         forget.Click+=(s,e)=>forget.Visible=false;
         shortcut.Items.Add("Caps Lock");for(int i=1;i<=24;i++)shortcut.Items.Add("F"+i);
         shortcut.SelectedIndex=0;
-        var options=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x181818),ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
-        for(int i=0;i<shortcut.Items.Count;i++){
-            int n=i;var item=options.Items.Add(shortcut.Items[i].ToString(),null,(s,e)=>shortcut.SelectedIndex=n);
-            item.Padding=new Padding(8,4,8,4);
-        }
-        var picker=Btn("Caps Lock",267,273,157,39,2,()=>{});
-        picker.Click+=(s,e)=>{page.Preview(0);options.Show(picker,0,picker.Height);};
+        var picker=Btn("Caps Lock",238,sky.Row(0)-15,98,30,2,()=>{});
+        picker.Click+=(s,e)=>ShortcutPopup.ShowFor(picker,shortcut);
         shortcut.SelectedIndexChanged+=(s,e)=>{
             sky.shortcut=picker.Text=shortcut.SelectedItem.ToString();page.Preview(0);
             previewKey=shortcut.SelectedIndex==0?20:111+shortcut.SelectedIndex;
@@ -264,13 +260,8 @@ partial class VoiceControl:Form {
         };
         secondary.Items.AddRange(new object[]{"Off","Mouse 4","Mouse 5"});
         secondary.SelectedIndex=0;
-        var mouseMenu=new ContextMenuStrip{ShowImageMargin=false,BackColor=options.BackColor,ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
-        for(int i=0;i<secondary.Items.Count;i++){
-            int n=i;
-            mouseMenu.Items.Add(secondary.Items[i].ToString(),null,(s,e)=>secondary.SelectedIndex=n).Padding=new Padding(8,4,8,4);
-        }
-        var second=Btn("Off",267,352,157,39,2,()=>{});
-        second.Click+=(s,e)=>{page.Preview(secondary.SelectedIndex);mouseMenu.Show(second,0,second.Height);};
+        var second=Btn("Off",238,sky.Row(1)-15,98,30,2,()=>{});
+        second.Click+=(s,e)=>ShortcutPopup.ShowFor(second,secondary);
         secondary.SelectedIndexChanged+=(s,e)=>{
             second.Text=secondary.SelectedItem.ToString();page.Preview(secondary.SelectedIndex);
             if(!test && mouseCallback!=null && secondary.SelectedIndex>0 && mouseHook==IntPtr.Zero)
@@ -279,22 +270,22 @@ partial class VoiceControl:Form {
         };
         second.AccessibleName="Secondary shortcut";
         picker.AccessibleName="Hold shortcut";
-        live=Btn("",378,433,46,33,3,()=>UpdateLive(!live.enabledLive));
+        live=Btn("",292,sky.Row(2)-16,46,33,3,()=>UpdateLive(!live.enabledLive));
         UpdateLive(true);
-        status=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xaaaab1),Location=new Point(45,578),Size=new Size(376,37),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
-        startup=Btn("",378,511,46,33,3,()=>ToggleStartup(test));
+        status=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xaaaab1),Location=new Point(43,sky.Height-103),Size=new Size(307,34),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Audio goes to Google. Esc stops dictation."};sky.Controls.Add(status);
+        startup=Btn("",292,sky.Row(3)-16,46,33,3,()=>ToggleStartup(test));
         ShowStartup(false);
         if(!test){
             RefreshStartup();
             Activated+=(s,e)=>RefreshStartup();
         }
-        Btn("Quit",19,623,54,43,0,()=>{quitting=true;Close();});
-        AcceptButton=Btn("Save & hide",296,623,129,42,1,Save);
+        Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
+        AcceptButton=Btn("Save & hide",226,sky.Height-55,124,40,1,Save);
 
         sky.MouseClick+=(s,e)=>{
-            if(e.Button==MouseButtons.Left && new Rectangle(25,411,351,77).Contains(e.Location))
+            if(e.Button==MouseButtons.Left && new Rectangle(19,sky.Row(2)-sky.Pitch/2,270,sky.Pitch).Contains(e.Location))
                 live.PerformClick();
-            if(e.Button==MouseButtons.Left && new Rectangle(25,489,351,77).Contains(e.Location))
+            if(e.Button==MouseButtons.Left && new Rectangle(19,sky.Row(3)-sky.Pitch/2,270,sky.Pitch).Contains(e.Location))
                 startup.PerformClick();
         };
         var copyText=Btn("Copy",sky.Width-164,65,69,32,7,()=>{
@@ -312,7 +303,7 @@ partial class VoiceControl:Form {
             clearText.Visible=page.Text.Length>0 && !page.preview && !page.recording;
         };
         page.Actions();
-        var pageMenu=new ContextMenuStrip{ShowImageMargin=false,BackColor=options.BackColor,ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
+        var pageMenu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x202027),ForeColor=Color.White,Font=Font,Renderer=new MenuPaint()};
         pageMenu.Items.Add("Copy",null,(s,e)=>{
             try{if(page.Text.Length>0)Clipboard.SetText(page.Text);}
             catch(ExternalException){status.Text="Clipboard unavailable. Try again.";}
@@ -483,7 +474,7 @@ partial class VoiceControl:Form {
                 if(Target.SingleLine("a\nb")||!Target.SingleLine("नमस्ते 🌎")||Target.SingleLine("\t"))return 3;
                 if(Decode(Encode("0\nTrue\nfake"))[2]!="fake")return 4;
                 if(Decode(Encode("0\nTrue\nfake\n2"))[3]!="2")return 16;
-                using(var f=new VoiceControl(true)){if(f.shortcut.Items.Count!=25 || f.secondary.Items.Count!=3 || f.badge.Size!=new Size(100,28))return 5;
+                using(var f=new VoiceControl(true)){if(f.shortcut.Items.Count!=25 || f.secondary.Items.Count!=3 || f.badge.Size!=new Size(84,26))return 5;
                     foreach(var m in new[]{Motion.Mode.Enter,Motion.Mode.Leave}){
                         double alpha;int y;bool done;
                         for(int i=0;i<=700;i++){
@@ -497,7 +488,7 @@ partial class VoiceControl:Form {
                     if(!f.CheckCredentialCaptureGuard())return 32;
                     if(!f.TestOverlap())return 26;
                     if(!f.TestStartup())return 34;
-                    if(f.ClientSize.Width<800 || f.ClientSize.Height!=684 || f.sky.Canvas.Left!=448 || !f.live.enabledLive)return 19;
+                    if(f.ClientSize!=Surface.Fit(Screen.PrimaryScreen.WorkingArea.Size) || f.sky.Canvas.Left!=Surface.Rail || !f.live.enabledLive)return 19;
                     f.UpdateLive(false);if(f.live.enabledLive)return 20;
                     f.UpdateLive(true);
                     f.shortcut.SelectedIndex=5;if(f.previewKey!=116 || f.sky.shortcut!="F5")return 21;
@@ -525,6 +516,17 @@ partial class VoiceControl:Form {
                             }
                         }
                     }
+                    if(args.Contains("--preview")){
+                        using(var small=new VoiceControl(true,false,new Size(720,550)))
+                        using(var image=new Bitmap(small.sky.Width,small.sky.Height)){
+                            small.Controls.Remove(small.sky);small.sky.DrawToBitmap(image,small.sky.ClientRectangle);image.Save("compact.png");
+                            small.sky.Dispose();
+                        }
+                        using(var keys=new ShortcutPopup(f.shortcut))
+                        using(var image=new Bitmap(keys.Width,keys.Height)){
+                            keys.DrawToBitmap(image,keys.ClientRectangle);image.Save("keys.png");
+                        }
+                    }
                     if(args.Contains("--preview"))using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.Controls.Remove(f.sky);f.sky.DrawToBitmap(bmp,f.sky.ClientRectangle);bmp.Save("settings.png");
                     f.secret.Text="preview-only-dummy";f.sky.ready=true;f.secondary.SelectedIndex=1;
                     foreach(Control c in f.sky.Controls)if(c.Text=="Forget key")c.Visible=true;
@@ -543,7 +545,7 @@ partial class VoiceControl:Form {
                         Notice.Draw(g,"Very low input. Check the default microphone and its level in Windows Sound settings.");
                         note.Save("notice.png");
                     }
-                    using(var pill=new Bitmap(100,28))using(var g=Graphics.FromImage(pill)){Indicator.Draw(g,"Listening",.75,0);pill.Save("listening.png");Indicator.Draw(g,"Listening",.75,.93);pill.Save("indicator.png");}}}
+                    using(var pill=new Bitmap(84,26))using(var g=Graphics.FromImage(pill)){Indicator.Draw(g,"Listening",.75,0);pill.Save("listening.png");Indicator.Draw(g,"Listening",.75,.93);pill.Save("indicator.png");}}}
                 return 0;
             }catch{return 6;}
         }

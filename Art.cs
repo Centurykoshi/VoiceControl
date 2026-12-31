@@ -38,11 +38,12 @@ class Art {
         }
     }
     public static void Wave(Graphics g,int cx,int cy,double time,double power){
-        using(var pen=new Pen(C(0xeaeaec),1.6f)){
+        using(var pen=new Pen(C(0xeaeaec),2.15f)){
             pen.StartCap=pen.EndCap=LineCap.Round;
             for(int i=0;i<15;i++){
                 double envelope=Math.Sin(Math.PI*i/14);
-                float h=(float)(1+envelope*(1.2+power*5)*(.42+.58*Math.Abs(Math.Sin(time*5+i*.89))));
+                float h=(float)(1+envelope*(1.1+power*8)*(.42+.58*Math.Abs(Math.Sin(time*7+i*.74))));
+                pen.Color=C(Soft.Mix(0xaea5d1,0xffffff,envelope*(.5+.5*power)));
                 g.DrawLine(pen,cx+(i-7)*4,cy-h,cx+(i-7)*4,cy+h);
             }
         }
@@ -50,7 +51,17 @@ class Art {
 }
 class Soft:Button{
     public int style;
-    public bool enabledLive=true;
+    bool enabledState=true;
+    double position=1;
+    public bool enabledLive{
+        get{return enabledState;}
+        set{
+            enabledState=value;
+            if(Visible && IsHandleCreated && SystemInformation.IsMenuAnimationEnabled)tick.Start();
+            else position=value?1:0;
+            Invalidate();
+        }
+    }
     bool over,down;
     double highlight;
     readonly Timer tick=new Timer{Interval=15};
@@ -60,7 +71,10 @@ class Soft:Button{
         tick.Tick+=(s,e)=>{
             double h=over?1:0;
             highlight+=(h-highlight)*.27;
-            if(Math.Abs(h-highlight)<.006 || !Visible){
+            double goal=enabledLive?1:0;
+            position+=(goal-position)*.26;
+            if((Math.Abs(h-highlight)<.006 && Math.Abs(goal-position)<.005) || !Visible){
+                position=goal;
                 tick.Stop();highlight=h;
             }
             Invalidate();
@@ -87,10 +101,10 @@ class Soft:Button{
                 g.DrawEllipse(eye,13,13,6,6);
             }
         }else if(style==3){
-            int fill=enabledLive?0xd9d1ff:0x50505b;
-            Art.Box(g,2,5,42,23,11,fill,fill,Mix(fill,0xffffff,highlight));
-            using(var b=new SolidBrush(Art.C(enabledLive?0x15151a:0xdddddf)))
-                g.FillEllipse(b,enabledLive?23:5,8,17,17);
+            int fill=Mix(0x50505b,0xe1dcff,position);
+            Art.Box(g,6,6,36,20,10,fill,fill,Mix(fill,0xffffff,highlight));
+            using(var b=new SolidBrush(Art.C(Mix(0xdddddf,0x191722,position))))
+                g.FillEllipse(b,(float)(9+16*position),9,14,14);
         }else if(style==6){
             using(var pen=new Pen(Art.C(Mix(0xaaaaae,0xffffff,highlight)),1.5f))g.DrawLine(pen,14,18,24,18);
         }else if(style==4){
@@ -113,12 +127,12 @@ class Soft:Button{
             }
             if(style==2){
                 Art.Glass(g,1,1,Width-3,Height-3,6,Mix(0x3c3c3c,0xa0a0a0,highlight));
-                rect.X+=10;rect.Width-=38;
-                using(var pen=new Pen(Art.C(0xcbcbcb),1.6f))g.DrawLines(pen,new[]{new Point(Width-25,17),new Point(Width-20,22),new Point(Width-15,17)});
+                rect.X+=7;rect.Width-=27;
+                using(var pen=new Pen(Art.C(0xcbcbcb),1.6f))g.DrawLines(pen,new[]{new Point(Width-19,13),new Point(Width-15,17),new Point(Width-11,13)});
             }
             if(down)rect.Offset(0,1);
             var align=style==2?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter;
-            using(var f=new Font(style==1?"Segoe UI Semibold":"Segoe UI",style==1?14:13,FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var f=new Font(style==1?"Segoe UI Semibold":"Segoe UI",style==1?14:style==2?12:13,FontStyle.Regular,GraphicsUnit.Pixel))
                 TextRenderer.DrawText(g,Text,f,rect,Art.C(style==1?0x1d1d1d:Mix(style==2?0xe6e6e6:0xc3c3c3,0xffffff,highlight)),align|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
         }
         if(Focused && ShowFocusCues){
