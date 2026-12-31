@@ -121,6 +121,10 @@ partial class VoiceControl {
         if(current==null)timer.Stop();
         page.recording=false;badge.Fade();
     }
+    void RecoverDraft(Take t){
+        if(t.audio.Cancel.IsCancellationRequested || (!t.panel && (t.target==null || t.target.Password)))return;
+        if(!String.IsNullOrWhiteSpace(t.audio.Transcript))recovered=t.audio.Transcript;
+    }
     void Report(Take t,string text){
         if(quitting || IsDisposed || t.audio.Cancel.IsCancellationRequested)return;
         if(t!=current && current!=null){
@@ -192,9 +196,9 @@ partial class VoiceControl {
                     Report(t,"Could not finish typing. Right-click the tray icon to review the transcript.");
                 }
             }
-        }catch(OperationCanceledException){Report(t,t.target!=null && t.target.Password?"Local Windows dictation timed out.":"Gemini timed out.");}
-        catch(IOException e){Report(t,e.Message);}
-        catch{Report(t,"Could not transcribe. Check the connection and Gemini key.");}
+        }catch(OperationCanceledException){RecoverDraft(t);Report(t,t.target!=null && t.target.Password?"Local Windows dictation timed out.":"Gemini timed out.");}
+        catch(IOException e){RecoverDraft(t);Report(t,e.Message);}
+        catch{RecoverDraft(t);Report(t,"Could not transcribe. Check the connection and Gemini key.");}
         finally{
             if(t.target!=null && t.target.Password){
                 session.Transcript="";BreakPhrase();

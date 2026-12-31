@@ -108,12 +108,14 @@ partial class Target {
     public bool Insert(string old,string t,System.Threading.CancellationToken ct,Func<bool> interrupted=null){
         if(!SingleLine(t) || (FinalOnly && old.Length!=0))return false;
         // Revalidate focus between bounded sends for long final transcripts.
-        if(t.Length>4000){
+        int batch=nativeFocus==IntPtr.Zero?4000:128;
+        if(t.Length>batch){
             for(int start=0;start<t.Length;){
-                int end=Math.Min(t.Length,start+4000);
+                int end=Math.Min(t.Length,start+batch);
                 if(end<t.Length && Char.IsHighSurrogate(t[end-1]))end--;
                 if(!Insert(start==0?old:"",t.Substring(start,end-start),ct,interrupted))return false;
                 start=end;
+                if(nativeFocus!=IntPtr.Zero && start<t.Length && ct.WaitHandle.WaitOne(12))return false;
             }
             return true;
         }
@@ -125,6 +127,13 @@ partial class Target {
         for(int i=0;i<20 && ModifiersDown();i++)
             if(window!=GetForegroundWindow() || ct.WaitHandle.WaitOne(25))return false;
         var now=Get(window);
+        // Retry only an unavailable accessibility read. A different focused
+        // element, a user edit or a canceled take must stop insertion.
+        for(int retry=0;now==null && retry<3 && !Password;retry++){
+            if(window!=GetForegroundWindow() || (interrupted!=null && interrupted()) ||
+                ct.WaitHandle.WaitOne(35))return false;
+            now=Get(window);
+        }
         if(!SameAs(now) || (interrupted!=null && interrupted()))return false;
         if(ModifiersDown())return false;
         if(old.Length>0){
@@ -458,7 +467,7 @@ partial class VoiceControl:Form {
         }
         return CallNextHookEx(hook,code,msg,p);
     }
-    static async void Cleanup(Speech session,Task task){try{await task;}catch{} session.Stop.Dispose();session.Cancel.Dispose();}
+    static async void Cleanup(Speech session,Task task){try{await task;}catch{} session.ClearCapture();session.Stop.Dispose();session.Cancel.Dispose();}
     [STAThread] static int Main(string[] args){
         Application.EnableVisualStyles();
         if(args.Contains("--test-registration")){

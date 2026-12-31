@@ -57,7 +57,7 @@ class FakeStream : WebSocket {
 
 static class Checks {
     public static bool CatchUp(){
-        if(!Speech.TestReconnect())return false;
+        if(!Speech.CheckArchive() || !Speech.TestCleanRetry() || !Speech.TestReconnect())return false;
         var speech=new Speech();
         string field="";
         speech.Publish("Next phrase wor",CancellationToken.None);
@@ -183,6 +183,25 @@ static class Checks {
 }
 
 partial class Speech {
+    internal static bool TestCleanRetry(){
+        var s=new Speech();
+        int tries=0;
+        var result=s.StreamWithRecovery(()=>{
+            if(++tries==1){
+                s.connected=true;
+                s.Publish("Before",CancellationToken.None,true);
+                s.cleanBoundary=true;s.boundaryActivity=0;
+                throw new WebSocketException();
+            }
+            if(tries==2)throw new WebSocketException();
+            return Task.FromResult("after");
+        }).GetAwaiter().GetResult();
+        var v=new VoiceLevel();
+        for(int i=0;i<300;i++)v.Process(BitConverter.GetBytes((short)180));
+        if(v.Active || v.Settle!=600)return false;
+        v.Process(BitConverter.GetBytes((short)850));
+        return v.Active && tries==3 && result=="Before after" && !s.Fallback;
+    }
     internal static bool TestReconnect(){
         var speech=new Speech();
         int calls=0;

@@ -65,13 +65,20 @@ class Mic : IDisposable {
 
 // Smooth, bounded gain for quiet microphones. Never change the system input volume.
 sealed class VoiceLevel {
-    double gain=1;
+    double gain=1, floor=35;
+    int quietFrames;
+    public bool Active;
+    public int Settle {get{return quietFrames>24?600:1250;}}
     public int Highest;
     public int Process(byte[] frame){
         int peak=0;
         for(int i=0;i+1<frame.Length;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(frame,i)));
         Highest=Math.Max(Highest,peak);
-        double target=peak<90?1:Math.Min(4,6500.0/peak);
+        // Estimate noise from low-energy frames and follow changes slowly.
+        floor+= (Math.Min(peak,550)-floor)*(peak<floor?.14:.009);
+        Active=peak>=Math.Max(70,Math.Min(700,floor*2.1));
+        quietFrames=Active?0:Math.Min(1000,quietFrames+1);
+        double target=!Active?1:Math.Min(4,6500.0/peak);
         gain=Math.Max(1,gain+(Math.Max(1,target)-gain)*(target<gain?.38:.13));
         double safe=peak==0?1:Math.Max(1,Math.Min(gain,30000.0/peak));
         if(safe>1){
@@ -92,11 +99,13 @@ partial class Speech {
     public bool Quiet {get{return volume.Highest<90;}}
     public readonly ManualResetEvent Stop=new ManualResetEvent(false);
     public readonly CancellationTokenSource Cancel=new CancellationTokenSource();
-    readonly BlockingCollection<byte[]> queue=new BlockingCollection<byte[]>();
+    readonly BlockingCollection<byte[]> queue=new BlockingCollection<byte[]>(900);
     readonly MemoryStream pcm=new MemoryStream();
     public volatile int Peak;
     public volatile bool Fallback,Writing,Reconnecting;
     bool connected;
+    volatile bool overflow,cleanBoundary;
+    volatile int boundaryActivity=-1;
     string prefix="";
     byte[] pendingPacket;
     volatile bool waitingForModifiers;
@@ -113,8 +122,9 @@ partial class Speech {
     void Accept(byte[] frame){
         Peak=volume.Process(frame);
         pcm.Write(frame,0,frame.Length);
-        if(Peak>=90)activity++;
-        if(keepQueue)queue.Add(frame);
+        Spill();
+        if(volume.Active)activity++;
+        if(keepQueue && !queue.TryAdd(frame)){overflow=true;keepQueue=false;}
     }
     Task Capture(){
         return Task.Run(delegate{
@@ -222,7 +232,7 @@ partial class Speech {
                 if(released.Task.IsCompleted && !read.IsCompleted){
                     // A boundary from an earlier pause cannot confirm later audio.
                     bool pendingAudio=activity!=confirmedAt;
-                    int settle=pendingAudio?4000:completedTurn?1600:2100;
+                    int settle=pendingAudio?4000:completedTurn?volume.Settle:1500;
                     if(await Task.WhenAny(read,Task.Delay(settle,ct)).ConfigureAwait(false)!=read){
                         drain.Cancel();ws.Abort();
                         try{await read.ConfigureAwait(false);}catch{}
@@ -243,19 +253,22 @@ partial class Speech {
             if(c.ContainsKey("inputTranscription") && c["inputTranscription"].ContainsKey("text")){
                 string t=c["inputTranscription"]["text"];
                 if(!String.IsNullOrWhiteSpace(t)){
-                    interim=false;completedTurn=false;
+                    cleanBoundary=false;
+                        interim=false;completedTurn=false;
                     confirmedAt=activity;
                     result=LiveWriter.Join(completed,t.Trim());
                     Publish(LiveWriter.Append(prefix,result),ct,true);
                 }
             }else if(c.ContainsKey("interimInputTranscription") && c["interimInputTranscription"].ContainsKey("text")){
                 string t=c["interimInputTranscription"]["text"];
-                if(!String.IsNullOrWhiteSpace(t)){interim=true;Publish(LiveWriter.Append(prefix,LiveWriter.Join(result,t)),ct);}
+                if(!String.IsNullOrWhiteSpace(t)){cleanBoundary=false;interim=true;Publish(LiveWriter.Append(prefix,LiveWriter.Join(result,t)),ct);}
             }
             if((c.ContainsKey("turnComplete") && c["turnComplete"]) || (c.ContainsKey("generationComplete") && c["generationComplete"])){
                 completedTurn=true;
                 // A model turn may end at a pause. Only ending the audio stream ends dictation.
                 completed=result;
+                    boundaryActivity=confirmedAt;
+                    cleanBoundary=!interim && result.Length>0;
             }
         }
     }
@@ -291,10 +304,12 @@ partial class Speech {
             if(!(await Read(ws,ct)).ContainsKey("setupComplete"))throw new WebSocketException();
             connected=true;Reconnecting=false;
             time.CancelAfter(Timeout.Infinite);
+            cleanBoundary=false;
             var read=Receive(ws,ct);
             Exception sendError=null;
             try{
                 foreach(byte[] frame in RemainingPackets(ct)){
+                    if(overflow)throw new IOException("Live audio backlog exceeded.");
                     pendingPacket=frame;
                     if(read.IsCompleted) return await read;
                     time.CancelAfter(5000);
@@ -337,16 +352,36 @@ partial class Speech {
     }
     async Task<string> Flash(string key){
         string combined="";
-        for(int offset=0;offset<pcm.Length;){
-            Cancel.Token.ThrowIfCancellationRequested();
-            int length=ChunkSize(pcm.GetBuffer(),offset,(int)pcm.Length-offset);
-            var raw=new byte[length];
-            Buffer.BlockCopy(pcm.GetBuffer(),offset,raw,0,length);
+        const int limit=180*32000;
+        byte[] window=new byte[limit+2];
+        int used=0;
+        try{
+            foreach(var block in Blocks()){
+                int count=ReferenceEquals(block,pcm.GetBuffer())?(int)pcm.Length:block.Length;
+                for(int offset=0;offset<count;){
+                    Cancel.Token.ThrowIfCancellationRequested();
+                    int n=Math.Min(count-offset,window.Length-used);
+                    Buffer.BlockCopy(block,offset,window,used,n);
+                    used+=n;offset+=n;
+                    if(used<window.Length)continue;
+                    int length=ChunkSize(window,0,used);
+                    combined=await AddPart(key,combined,window,length).ConfigureAwait(false);
+                    used-=length;
+                    Buffer.BlockCopy(window,length,window,0,used);
+                }
+            }
+            if(used>0)combined=await AddPart(key,combined,window,used).ConfigureAwait(false);
+            return combined;
+        }finally{Array.Clear(window,0,window.Length);}
+    }
+    async Task<string> AddPart(string key,string combined,byte[] window,int length){
+        var raw=new byte[length];
+        Buffer.BlockCopy(window,0,raw,0,length);
+        try{
             string part=await FlashPart(key,raw).ConfigureAwait(false);
             if(part!="[SILENCE]")combined=LiveWriter.Append(combined,part);
-            offset+=length;
-        }
-        return combined;
+            return combined;
+        }finally{Array.Clear(raw,0,raw.Length);}
     }
     async Task<string> FlashPart(string key,byte[] raw){
         var json=new JavaScriptSerializer{MaxJsonLength=16000000};
@@ -371,6 +406,7 @@ partial class Speech {
     internal async Task<string> LocalOnly(Task capture){
         byte[] wav=null;
         try{
+            keepQueue=false;
             await capture.ConfigureAwait(false);
             Cancel.Token.ThrowIfCancellationRequested();
             if(pcm.Length<1600 || volume.Highest==0)return "";
@@ -395,22 +431,29 @@ partial class Speech {
             while(queue.TryTake(out frame))Array.Clear(frame,0,frame.Length);
         }
     }
-    // Retry a dropped, established stream once. Capture and the editor stay
-    // alive independently. The normal full-audio recovery covers the gap.
+    // Reuse a previous turn only if the connection broke during confirmed
+    // silence. A missing acknowledgement requires full audio reconciliation.
     internal async Task<string> StreamWithRecovery(Func<Task<string>> connect){
         try{return await connect().ConfigureAwait(false);}
         catch(Exception){Cancel.Token.ThrowIfCancellationRequested();}
-        if(connected && !Stop.WaitOne(0) && !queue.IsAddingCompleted){
+        bool uncertain=false;
+        for(int retry=0;connected && retry<3 && !overflow && !Stop.WaitOne(0) && !queue.IsAddingCompleted;retry++){
+            uncertain |= !cleanBoundary || boundaryActivity!=activity;
             prefix=Transcript;Reconnecting=true;
             try{
-                await Task.Delay(250,Cancel.Token).ConfigureAwait(false);
-                if(!Stop.WaitOne(0))await connect().ConfigureAwait(false);
+                await Task.Delay(200<<retry,Cancel.Token).ConfigureAwait(false);
+                if(Stop.WaitOne(0))break;
+                string tail=await connect().ConfigureAwait(false);
+                if(!uncertain && !overflow && !String.IsNullOrWhiteSpace(tail))
+                    return LiveWriter.Append(prefix,tail);
+                break;
             }catch(Exception){Cancel.Token.ThrowIfCancellationRequested();}
             finally{Reconnecting=false;}
         }
         Fallback=true;return null;
     }
     public async Task<string> Run(string key,Task capture,bool live){
+        ordinary=true;
         string text=null;
         if(live)text=await StreamWithRecovery(()=>Live(key));
         keepQueue=false;
@@ -419,8 +462,9 @@ partial class Speech {
         await CloseDrafts();
         await capture;
         Cancel.Token.ThrowIfCancellationRequested();
-        if(pcm.Length==0)throw new IOException("No audio frames arrived. Check the Windows default microphone.");
-        if(pcm.Length<1600 || volume.Highest==0)return "";
+        if(archived+pcm.Length==0)throw new IOException("No audio frames arrived. Check the Windows default microphone.");
+        if(archived+pcm.Length<1600 || volume.Highest==0)return "";
+        if(overflow)text=null;
         if(String.IsNullOrWhiteSpace(text))text=await Flash(key);
         return text=="[SILENCE]"?"":text;
     }
