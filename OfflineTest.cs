@@ -128,7 +128,7 @@ static class Checks {
         string typed="";
         session.Attach(new LiveWriter((old,tail)=>{typed+=tail;return old=="";}){StabilizeDrafts=true});
         var stream=new FakeStream{delay=2700};
-        stream.Turns("Please check","Please check","क्या अरे एक ही देखी।","and continue.");
+        stream.Turns("Please check","Please check","Please check क्या अरे एक ही देखी।","Please check क्या अरे एक ही देखी। and continue.");
         using(var timeout=new CancellationTokenSource(6500)){
             var transcript=session.Receive(stream,timeout.Token);
             if(transcript.Wait(2200) || session.Stop.WaitOne(0) || session.Transcript!="Please check")return false;
@@ -394,6 +394,7 @@ partial class Speech {
         var late=new Speech();
         using(var timeout=new CancellationTokenSource(7000)){
             var stream=new FakeStream{pause=true,resume=late.EndInput,delay=1100};
+            late.Natural=true;
             if(late.Receive(stream,timeout.Token).Result!="Hello world!")return false;
         }
         var stale=new Speech();
@@ -407,3 +408,30 @@ partial class Speech {
     }
 }
 
+
+partial class Speech {
+    internal static bool TestVoiceModes(){
+        var natural=new Speech{Natural=true,Terms=VoiceControl.Terms("Luma\r\nluma\n कोशी ")};
+        string json=natural.SetupJson();
+        if(natural.Terms.Length!=2 || !json.Contains("VERBATIM") || !json.Contains("customVocabulary"))return false;
+        using(var timeout=new CancellationTokenSource(9000)){
+            var stream=new FakeStream();
+            stream.Turns("yes","yes","फिर से।","[SILENCE]","Go.");
+            natural.EndInput();
+            if(natural.Receive(stream,timeout.Token).Result!="yes yes फिर से। Go.")return false;
+            var smart=new Speech();
+            if(!smart.SetupJson().Contains("SMART") || smart.SetupJson().Contains("customVocabulary"))return false;
+            stream.Turns("meet at five","Meet at six.","Meet at six.");
+            smart.EndInput();
+            if(smart.Receive(stream,timeout.Token).Result!="Meet at six." || smart.BeforeRewrite!="meet at five")return false;
+            var delayed=new Speech{Natural=true};
+            delayed.Accept(new byte[]{0,32});
+            for(int i=0;i<32;i++)delayed.Accept(new byte[640]);
+            delayed.Accept(new byte[]{0,32});
+            if(!delayed.Pending(2))return false;
+            stream.Turns("first","second");
+            delayed.EndInput();
+            return delayed.Receive(stream,timeout.Token).Result=="first second" && !delayed.Pending(2);
+        }
+    }
+}

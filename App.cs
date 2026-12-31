@@ -210,7 +210,7 @@ partial class VoiceControl:Form {
     Indicator badge=new Indicator();
     Notice notice=new Notice();
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int bytes);
-    Timer timer=new Timer{Interval=40};
+    Timer timer=new Timer{Interval=25};
     string key="";
     
     bool held,quitting;
@@ -304,6 +304,7 @@ partial class VoiceControl:Form {
             RefreshStartup();
             Activated+=(s,e)=>RefreshStartup();
         }
+        Btn("Voice",70,sky.Height-55,84,40,0,VoiceOptions).AccessibleName="Voice preferences";
         Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
         saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
             Location=new Point(159,sky.Height-54),Size=new Size(186,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
@@ -355,13 +356,16 @@ partial class VoiceControl:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Icon=Icon;tray.Text="Voice Control";tray.Visible=true;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open();};
         var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x181818),ForeColor=Color.White,Renderer=new MenuPaint()};
+        LoadVoice();
         menu.Items.Add("Settings",null,(s,e)=>Open());
+        menu.Items.Add("Voice preferences",null,(s,e)=>{Open();VoiceOptions();});
         var finish=menu.Items.Add("Stop dictation",null,(s,e)=>FinishToggle());
+        var priorText=menu.Items.Add("Review before rewrite",null,(s,e)=>{if(current==null){page.Text=beforeRewrite;Open();}});
         var review=menu.Items.Add("Review last missed dictation",null,(s,e)=>{
             if(current==null && recovered.Length>0){page.Text=recovered;Open();}
         });
         foreach(ToolStripItem item in menu.Items)item.Padding=new Padding(10,6,10,6);
-        menu.Opening+=(s,e)=>{review.Visible=current==null && recovered.Length>0;finish.Visible=InToggle;};
+        menu.Opening+=(s,e)=>{priorText.Visible=current==null && beforeRewrite.Length>0;review.Visible=current==null && recovered.Length>0;finish.Visible=InToggle;};
         menu.Items.Add("Quit",null,(s,e)=>{quitting=true;Close();});tray.ContextMenuStrip=menu;
         timer.Tick+=(s,e)=>TickSession();
         callback=Keyboard;mouseCallback=MouseShortcut;
@@ -416,7 +420,7 @@ partial class VoiceControl:Form {
     }
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
-        if(code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
+        if(!editingVoice && code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
             int button=Marshal.ReadInt32(p,8)>>16;
             if(msg==(IntPtr)0x20C && button==heldMouse && heldMouse!=0){
                 heldMouse=0;long duration=clock.ElapsedMilliseconds;
@@ -435,7 +439,7 @@ partial class VoiceControl:Form {
         return CallNextHookEx(mouseHook,code,msg,p);
     }
     IntPtr Keyboard(int code,IntPtr msg,IntPtr p){
-        if(code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
+        if(!editingVoice && code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             bool local=Target.GetForegroundWindow()==Handle;
@@ -498,10 +502,11 @@ partial class VoiceControl:Form {
                 if(count<1 || count>4 || field!="Hello world!" || !sim.Writer.Update("Hello world!"))return 8;
                 if(!sim.Writer.Update("Hello world! Again.") || field!="Hello world! Again.")return 9;
                 sim.Writer.Pause();if(sim.Writer.Update("Test"))return 10;
-                var paused=new Speech();
+                var paused=new Speech{Natural=true};
                 if(paused.Receive(new FakeStream{pause=true,resume=paused.EndInput}, new System.Threading.CancellationTokenSource(4000).Token).Result!="Hello world!")return 27;
                 var standalone=new Speech();standalone.EndInput();
                 if(standalone.Receive(new FakeStream(), new System.Threading.CancellationTokenSource(4000).Token).Result!="Hello world!" || standalone.Transcript!="Hello world!")return 17;
+                if(!Speech.TestVoiceModes())return 91;
                 var b=Speech.Wave(new byte[32000]);
                 if(b.Length!=32044 || BitConverter.ToInt32(b,24)!=16000 || BitConverter.ToInt32(b,40)!=32000)return 2;
                 if(Target.SingleLine("a\nb")||!Target.SingleLine("नमस्ते 🌎")||Target.SingleLine("\t"))return 3;

@@ -41,6 +41,7 @@ partial class VoiceControl {
     // Store just the editor identity between holds. Never retain a microphone session.
     void BreakPhrase(){lastTarget=null;lastPanel=false;sinceOutput.Reset();}
     Task micClosed=Task.FromResult(true);
+    string beforeRewrite="";
     void BeginSession(IntPtr win){
         if(pressed!=null || quitting || recordingKeys)return;
         bool local=win==Handle;
@@ -51,6 +52,7 @@ partial class VoiceControl {
         var take=new Take{panel=local,window=win,key=local?trialKey:key,live=local?live.enabledLive:liveSaved,
             mirror=local || (Visible && WindowState!=FormWindowState.Minimized),
             area=Screen.FromHandle(win).WorkingArea,previous=current};
+        take.audio.Natural=naturalVoice;take.audio.Terms=voiceTerms;
         if(current==null && sinceOutput.IsRunning && sinceOutput.ElapsedMilliseconds<1800){
             if(local && lastPanel)take.prefix=page.Text;
             if(!local)take.recent=lastTarget;
@@ -78,9 +80,11 @@ partial class VoiceControl {
         }
         page.finishing=audio.Stop.WaitOne(0);
         if(!page.finishing)page.elapsedSeconds=(int)clock.Elapsed.TotalSeconds;
-        badge.level=page.finishing?0:audio.Peak;
+        int input=page.finishing?0:audio.Peak;
+        badge.level+=(int)Math.Round((input-badge.level)*(input>badge.level?.38:.15));
+        if(input==0 && badge.level<8)badge.level=0;
         double power=Speech.Meter(badge.level);
-        page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
+        page.energy+=(power>page.energy?.38:.20)*(power-page.energy);
         bool blocked=audio.Touched || (audio.Writer!=null && audio.Writer.Blocked);
         bool onRelease=!t.live || audio.Fallback || (t.target!=null && t.target.FinalOnly);
         page.mode=blocked?"Recording":audio.Reconnecting?"Reconnecting":onRelease?(t.toggle?"On stop":"On release"):audio.Transcript.Length>0?"Live typing":"Listening";
@@ -177,6 +181,11 @@ partial class VoiceControl {
                 }
             }
             string result=await resultTask;
+            if(!session.Cancel.IsCancellationRequested && (t.target==null || !t.target.Password)){
+                if(session.BeforeRewrite.Length>0)beforeRewrite=session.BeforeRewrite;
+                if(session.Fallback && result!=null && result.Length<session.Transcript.Length)
+                    beforeRewrite=session.Transcript;
+            }
             if(session.Cancel.IsCancellationRequested)return;
             if(String.IsNullOrWhiteSpace(result)){
                 Report(t,session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Check your microphone and try again.");

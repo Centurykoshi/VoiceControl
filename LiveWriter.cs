@@ -27,7 +27,13 @@ class LiveWriter {
         previous=next;
         // Commit only complete, repeated words. Keep the actively changing tail in memory.
         if(next!=previousSnapshot){
-            while(end>0 && (end==next.Length || !Char.IsWhiteSpace(next[end])))end--;
+            while(end>0){
+                if(end<next.Length && Char.IsWhiteSpace(next[end]))break;
+                // A repeated complete word may acquire punctuation before a space.
+                if(end<next.Length && ",.;:!?।".IndexOf(next[end])>=0 &&
+                    (end==previousSnapshot.Length || Char.IsWhiteSpace(previousSnapshot[end])))break;
+                end--;
+            }
         }
         if(end==0)return true;
         // Revisions to an earlier word must not block all subsequent words.
