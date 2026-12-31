@@ -1,0 +1,12 @@
+.env*
+*.bin
+*.log
+*.wav
+*.pcm
+*.pdb
+.vs/
+frames/
+light/
+configured.png
+settings.png
+indicator.png
