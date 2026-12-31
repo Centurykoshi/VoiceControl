@@ -2,7 +2,9 @@
 
 A small, portable Windows dictation tool. Hold a shortcut, speak, then release. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/raw/060682e06a8353e28b20f2262f68e997f407e66e/VoiceControl.exe)** · **v0.9.0** · 226,816 bytes (221.5 KiB) · [Releases](https://github.com/Centurykoshi/VoiceControl/releases)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.0/VoiceControl.exe)** · **v0.9.0** · 226,816 bytes (221.5 KiB) · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.0)
+
+[Verified immutable build mirror](https://github.com/Centurykoshi/VoiceControl/raw/060682e06a8353e28b20f2262f68e997f407e66e/VoiceControl.exe)
 
 Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
