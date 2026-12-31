@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 
 class Art {
-    public const int Space=0x101017;
+    public const int Space=0x070707;
     public static Color C(int x){return Color.FromArgb(unchecked((int)0xff000000)|x);}
     public static GraphicsPath Round(int x,int y,int w,int h,int r){
         var p=new GraphicsPath();int d=r*2;
@@ -23,87 +23,41 @@ class Art {
         using(var font=new Font(bold?"Segoe UI Semibold":"Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel))
         using(var b=new SolidBrush(C(color)))g.DrawString(t,font,b,x,y,StringFormat.GenericTypographic);
     }
-    public static void Halo(Graphics g,int x,int y,int w,int h,int color,int op){
-        using(var path=new GraphicsPath()){
-            path.AddEllipse(x-w,y-h,2*w,2*h);
-            using(var b=new PathGradientBrush(path)){
-                b.CenterColor=Color.FromArgb(op,C(color));b.SurroundColors=new[]{Color.FromArgb(0,C(color))};g.FillPath(b,path);
+    public static void Wave(Graphics g,double time,double power){
+        using(var pen=new Pen(C(0xededed),2f)){
+            pen.StartCap=pen.EndCap=LineCap.Round;
+            for(int i=0;i<11;i++){
+                double shape=Math.Sin(Math.PI*i/10);
+                float height=(float)(.65+shape*(1+power*5)*(.35+.65*Math.Abs(Math.Sin(time*6+i*.85))));
+                g.DrawLine(pen,12+i*4,11-height,12+i*4,11+height);
             }
         }
-    }
-    public static void Wave(Graphics g,float x,float y,double time,double level,int n){
-        for(int i=0;i<n;i++){
-            double t=(double)i/(n-1);
-            float amp=(float)(1.4+Math.Sin(Math.PI*t)*(1+level*12)*(.18+.82*Math.Abs(Math.Sin(time*5+i*.79)*Math.Cos(time*2+i*.19))));
-            using(var pen=new Pen(Color.FromArgb(215+(int)(35*t),210+(int)(32*t),255),2.4f)){
-                pen.StartCap=pen.EndCap=LineCap.Round;g.DrawLine(pen,x+i*5,y-amp,x+i*5,y+amp);
-            }
-        }
-    }
-    public static void Header(Graphics g){
-        Txt(g,"Voice Control",97,26,27,0xf9f8ff,true);
-        Txt(g,"Hold a shortcut to dictate",98,64,14,0xd0cde6);
-        Txt(g,"Gemini API key",28,104,15,0xf0eff9,true);
-    }
-    public static Bitmap Sky(){
-        var b=new Bitmap(432,442);
-        using(var g=Graphics.FromImage(b)){
-            g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(C(Space));
-            Txt(g,"Hold shortcut",28,199,16,0xf0eff9,true);
-            Txt(g,"Release to finish",28,222,13,0xaaa9bf);
-            Txt(g,"Secondary shortcut",28,263,16,0xf0eff9,true);
-            Txt(g,"Optional mouse button",28,286,13,0xaaa9bf);
-            using(var pen=new Pen(C(0x292934))){
-                g.DrawLine(pen,28,253,404,253);
-                g.DrawLine(pen,28,317,404,317);
-            }
-        }
-        return b;
     }
 }
 class Surface:Panel{
     public bool focused;
-    readonly Timer drift=new Timer{Interval=40};
-    readonly System.Diagnostics.Stopwatch time=new System.Diagnostics.Stopwatch();
-    readonly Rays rays=new Rays();
     public Surface(){
-        DoubleBuffered=true;BackgroundImage=Art.Sky();Size=BackgroundImage.Size;
-        drift.Tick+=(s,e)=>{if(Visible)DrawAt(time.Elapsed.TotalSeconds);};
-        VisibleChanged+=(s,e)=>RefreshMotion();
-        HandleCreated+=(s,e)=>RefreshMotion();
-    }
-    void RefreshMotion(){
-        if(Visible && Parent!=null && IsHandleCreated && SystemInformation.IsMenuAnimationEnabled){
-            time.Start();drift.Start();
-        }else{drift.Stop();time.Stop();}
-    }
-    public void DrawAt(double seconds){
-        rays.Render(seconds,IsHandleCreated?PointToClient(Cursor.Position):Point.Empty);Invalidate(new Rectangle(0,0,432,135),true);
-    }
-    // Child windows have their own paint buffers. Sample the exact parent area
-    // without asking WinForms to replay the parent with a translated GDI origin.
-    public void Backdrop(Graphics g, Rectangle area){
-        g.Clear(Art.C(Art.Space));
-        var src=Rectangle.Intersect(area,new Rectangle(0,0,432,135));
-        if(src.Width>0 && src.Height>0)
-            g.DrawImage(rays.Image,new Rectangle(src.X-area.X,src.Y-area.Y,src.Width,src.Height),src,GraphicsUnit.Pixel);
-    }
-    protected override void OnPaintBackground(PaintEventArgs e){
-        base.OnPaintBackground(e);
-        if(e.ClipRectangle.Top<135){
-            e.Graphics.DrawImageUnscaled(rays.Image,0,0);
-            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            Art.Header(e.Graphics);
-        }
+        DoubleBuffered=true;
+        BackColor=Art.C(Art.Space);
+        Size=new Size(900,408);
     }
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);
-        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        Art.Box(e.Graphics,28,137,376,44,9,0x191922,0x191922,focused?0xb5a5ff:0x40404c);
-        using(var edge=Art.Round(0,0,431,441,21))
-        using(var pen=new Pen(Art.C(0x383843)))e.Graphics.DrawPath(pen,edge);
+        var g=e.Graphics;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        using(var edge=Art.Round(0,0,Width-1,Height-1,14))
+        using(var pen=new Pen(Art.C(0x303030))){
+            g.DrawPath(pen,edge);
+            g.DrawLine(pen,400,1,400,Height-2);
+            g.DrawLine(pen,1,72,Width-2,72);
+        }
+        Art.Txt(g,"Voice Control",28,21,22,0xf5f5f5,true);
+        Art.Txt(g,"Dictation",432,21,22,0xf5f5f5,true);
+        Art.Txt(g,"Gemini API key",28,97,15,0xeaeaea,true);
+        Art.Box(g,28,126,344,41,7,0x141414,0x141414,focused?0x777777:0x303030);
+        Art.Txt(g,"Hold shortcut",28,196,15,0xeaeaea);
+        Art.Txt(g,"Secondary shortcut",28,249,15,0xeaeaea);
     }
-    protected override void Dispose(bool d){if(d){drift.Dispose();rays.Dispose();if(BackgroundImage!=null)BackgroundImage.Dispose();}base.Dispose(d);}
 }
 class Soft:Button{
     public int style;
@@ -127,50 +81,47 @@ class Soft:Button{
     protected override void OnMouseLeave(EventArgs e){over=down=false;tick.Start();base.OnMouseLeave(e);}
     protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
     protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
-    public double savedAt=-1;
     public static int Mix(int a,int b,double t){
         Color l=Art.C(a),r=Art.C(b);t=Math.Max(0,Math.Min(1,t));
         return Color.FromArgb((int)(l.R+(r.R-l.R)*t),(int)(l.G+(r.G-l.G)*t),(int)(l.B+(r.B-l.B)*t)).ToArgb();
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-        var panel=Parent as Surface;
-        if(panel!=null)panel.Backdrop(g,Bounds);else g.Clear(BackColor);
+        g.Clear(BackColor);
         if(style==5){
-            g.Clear(Art.C(0x191922));
-            using(var eye=new Pen(Art.C(Mix(0xaaa9bf,0xffffff,highlight)),1.45f)){
+            g.Clear(Art.C(0x141414));
+            using(var eye=new Pen(Art.C(Mix(0xb0b0b0,0xffffff,highlight)),1.45f)){
                 g.DrawBezier(eye,6,16,12,7,20,7,26,16);
                 g.DrawBezier(eye,6,16,12,25,20,25,26,16);
                 g.DrawEllipse(eye,13,13,6,6);
             }
         }else if(style==4){
-            using(var pen=new Pen(Art.C(Mix(0xd2c6ee,0xffffff,highlight)),1.6f)){
+            using(var pen=new Pen(Art.C(Mix(0xd7d7d7,0xffffff,highlight)),1.6f)){
                 pen.StartCap=pen.EndCap=LineCap.Round;
                 g.DrawLine(pen,14,13,24,23);g.DrawLine(pen,24,13,14,23);
             }
             return;
         }
-        else if(style==1 && savedAt>=0){Motion.Confirm(g,Width,Height,savedAt);return;}
         else{
             var rect=ClientRectangle;
             if(style==1){
                 int inset=down?4:2-(int)Math.Round(highlight);
-                int a=Mix(0xf6f5ff,0xd8d0ff,highlight),b=Mix(0xd9d3ff,0xc1d4ff,highlight);
-                Art.Box(g,inset,inset,Width-2*inset-1,Height-2*inset-1,14,a,b,a);
+                int a=Mix(0xeaeaea,0xffffff,highlight),b=a;
+                Art.Box(g,inset,inset,Width-2*inset-1,Height-2*inset-1,7,a,b,a);
             }
             if(style==2){
-                Art.Box(g,1,1,Width-3,Height-3,9,0x20202b,0x1b1b24,Mix(0x393943,0x938ac4,highlight));
+                Art.Box(g,1,1,Width-3,Height-3,7,0x141414,0x141414,Mix(0x3c3c3c,0xa0a0a0,highlight));
                 rect.X+=10;rect.Width-=38;
-                using(var pen=new Pen(Art.C(0xbeb5ef),1.6f))g.DrawLines(pen,new[]{new Point(Width-25,17),new Point(Width-20,22),new Point(Width-15,17)});
+                using(var pen=new Pen(Art.C(0xcbcbcb),1.6f))g.DrawLines(pen,new[]{new Point(Width-25,17),new Point(Width-20,22),new Point(Width-15,17)});
             }
             if(down)rect.Offset(0,1);
             var align=style==2?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter;
             using(var f=new Font("Segoe UI Semibold",style==1?16:style==2?15:14,FontStyle.Regular,GraphicsUnit.Pixel))
-                TextRenderer.DrawText(g,Text,f,rect,Art.C(style==1?0x19162a:Mix(style==2?0xe3e2ef:0xbdbdcf,0xffffff,highlight)),align|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g,Text,f,rect,Art.C(style==1?0x1d1d1d:Mix(style==2?0xe6e6e6:0xc3c3c3,0xffffff,highlight)),align|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
         }
         if(Focused && ShowFocusCues){
             using(var border=Art.Round(1,1,Width-3,Height-3,10))
-            using(var pen=new Pen(Art.C(0xc8bafa)))g.DrawPath(pen,border);
+            using(var pen=new Pen(Art.C(0xd4d4d4)))g.DrawPath(pen,border);
         }
     }
 }
@@ -180,8 +131,8 @@ class Indicator:Form {
     readonly Timer drift=new Timer{Interval=20};
     public Indicator(){
         FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;
-        Size=new Size(160,38);StartPosition=FormStartPosition.Manual;
-        using(var p=Art.Round(0,0,160,38,19))Region=new Region(p);
+        Size=new Size(64,22);StartPosition=FormStartPosition.Manual;
+        using(var p=Art.Round(0,0,64,22,11))Region=new Region(p);
         drift.Tick+=(s,e)=>{
             phase+=.02;energy+=.24*(Math.Min(1,level/5400.0)-energy);
             Opacity=Math.Max(0,Math.Min(1,Opacity+(leaving?-.12:.11)));
@@ -190,7 +141,7 @@ class Indicator:Form {
             if(leaving && Opacity<=0){drift.Stop();Hide();}Invalidate();
         };
     }
-    public void Rise(Rectangle a){baseline=a.Bottom-74;Location=new Point(a.Left+(a.Width-Width)/2,baseline+13);phase=energy=0;level=0;lift=13;velocity=0;Opacity=0;leaving=false;Show();drift.Start();}
+    public void Rise(Rectangle a){baseline=a.Bottom-46;Location=new Point(a.Left+(a.Width-Width)/2,baseline+13);phase=energy=0;level=0;lift=13;velocity=0;Opacity=0;leaving=false;Show();drift.Start();}
     public void Fade(){if(Visible)leaving=true;}
     protected override void Dispose(bool d){if(d)drift.Dispose();base.Dispose(d);}
     protected override bool ShowWithoutActivation{get{return true;}}
@@ -198,11 +149,8 @@ class Indicator:Form {
     public static void Draw(Graphics g,string label,double time,double power){
         g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(Art.C(Art.Space));
-        Art.Box(g,1,1,157,35,17,0x1c1b27,0x101015,0x4a485b);
-        bool paused=label=="Paused";
-        bool waiting=label=="Finishing…" || label=="Checking field…";
-        Rays.Orb(g,21,19,11,waiting?time*3:time,power,Point.Empty);
-        Art.Wave(g,42,19,time,paused?0:waiting?.12:power,21);
+        Art.Box(g,1,1,61,19,9,0x090909,0x090909,0x363636);
+        Art.Wave(g,time,label=="Listening"?power:0);
     }
     protected override void OnPaint(PaintEventArgs e){Draw(e.Graphics,state,phase,energy);}
 }
@@ -212,20 +160,20 @@ class KeyField:TextBox {
         base.WndProc(ref m);
         if((m.Msg==15 || m.Msg==792) && TextLength==0 && !Focused && IsHandleCreated){
             using(var g=m.Msg==792 && m.WParam!=IntPtr.Zero?Graphics.FromHdc(m.WParam):CreateGraphics())
-                Art.Txt(g,"Paste your key",0,0,14,0x9999af);
+                Art.Txt(g,"Paste your key",0,0,14,0xa0a0a0);
         }
     }
 }
 class MenuPaint:ToolStripProfessionalRenderer{
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
-        using(var bg=new SolidBrush(Art.C(0x212137)))e.Graphics.FillRectangle(bg,0,0,e.Item.Width,e.Item.Height);
+        using(var bg=new SolidBrush(Art.C(0x282828)))e.Graphics.FillRectangle(bg,0,0,e.Item.Width,e.Item.Height);
         if(e.Item.Selected){
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            Art.Box(e.Graphics,3,1,e.Item.Width-7,e.Item.Height-3,6,0x433863,0x372e50,0x50416f);
+            Art.Box(e.Graphics,3,1,e.Item.Width-7,e.Item.Height-3,6,0x4a4a4a,0x3c3c3c,0x555555);
         }
     }
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e){
-        using(var p=new Pen(Art.C(0x48405d)))e.Graphics.DrawRectangle(p,0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
+        using(var p=new Pen(Art.C(0x4c4c4c)))e.Graphics.DrawRectangle(p,0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
     }
 }
 

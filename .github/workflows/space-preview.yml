@@ -17,7 +17,7 @@ jobs:
           .\build.ps1
           $test = Start-Process .\VoiceControl.exe -ArgumentList '--test --preview' -Wait -PassThru
           if ($test.ExitCode -ne 0) {throw "Offline test failed with exit code $($test.ExitCode)"}
-          Copy-Item settings.png docs/voice-control.png
+          Copy-Item dictation.png docs/voice-control.png
           Copy-Item indicator.png docs/indicator.png
           (Get-FileHash .\VoiceControl.exe).Hash | Set-Content -Encoding ascii docs/preview-sha256.txt
           git config user.name "github-actions[bot]"

@@ -104,9 +104,13 @@ class Speech {
     }
     internal volatile bool ending;
     public LiveWriter Writer;
+    public volatile string Transcript="";
+
     public volatile bool Touched;
     public void Publish(string text,CancellationToken ct){
-        if(Writer==null || ct.IsCancellationRequested || String.IsNullOrWhiteSpace(text))return;
+        if(ct.IsCancellationRequested || String.IsNullOrWhiteSpace(text))return;
+        Transcript=text;
+        if(Writer==null)return;
         if(Touched)Writer.Pause();
         Writing=Writer.Update(text);
     }
@@ -188,6 +192,7 @@ class Speech {
         return text=="[SILENCE]"?"":text;
     }
 }
+
 
 
 
