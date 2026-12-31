@@ -2,7 +2,7 @@
 
 Hold a shortcut and speak. With Voice Control focused, your words appear in the center of the right side of the canvas. In another app, they go into its focused text field. When dictating in another app, a 100 × 28 pixel glass indicator appears at the bottom center of the active screen, above the taskbar. It shows Listening in quiet moments and a waveform when you speak.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.8.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.8.1 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
  
@@ -52,6 +52,8 @@ Exit code 0 means the offline tests passed. They simulate Gemini responses acros
 
 Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding and compare the result with [the preview checksum](docs/preview-sha256.txt).
 
-## Voice pipeline in 0.8.0
+## Voice pipeline in 0.8.1
 
 Capture uses 20 ms frames with 640 ms of microphone buffer capacity. Editor updates run separately from recognition. If the editor is busy, only the newest pending draft is kept. After release, a confirmed transcript gets a short settling window (480 ms after a turn boundary, otherwise 950 ms) for late updates. Unconfirmed speech still uses the existing timeout and fallback. This is a timing heuristic and cannot guarantee that every delayed word arrives.
+
+During connection setup or network delays, up to five already captured frames travel together. Live frames are sent immediately. When another phrase is finishing, the next hold retains its two most recent drafts so the browser can type stable words as soon as the previous insertion finishes.

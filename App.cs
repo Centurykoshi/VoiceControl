@@ -347,6 +347,7 @@ partial class VoiceControl:Form {
         if(args.Contains("--test")){
             try{
                 if(!Checks.Overlays())return 23;
+                if(!Checks.CatchUp())return 29;
                 if(!Checks.SlowEditor())return 28;
                 if(!Checks.Audio())return 24;
                 if(!Checks.Drafts())return 25;

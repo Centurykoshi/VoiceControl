@@ -131,9 +131,9 @@ partial class VoiceControl {
                 if(t.destination.Status==TaskStatus.RanToCompletion)t.target=t.destination.Result;
                 var target=t.target;
                 if(target!=null){
-                    session.Writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
+                    session.Attach(new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
                         target.Insert(old,text,session.Cancel.Token)){
-                        StabilizeDrafts=target.Browser,Separate=t.Continues(t.previous) || target.SameAs(t.recent)};
+                        StabilizeDrafts=target.Browser,Separate=t.Continues(t.previous) || target.SameAs(t.recent)});
                 }
             }
             string result=await resultTask;

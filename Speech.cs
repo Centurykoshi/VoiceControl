@@ -139,31 +139,47 @@ class Speech {
     readonly object gate=new object();
     Task edits=Task.FromResult(true);
     bool busy;
-    string latest;
+    string latest,prior;
+    bool draftsClosed;
+    // While a previous hold owns the editor, retain the two most recent
+    // observations so browser stability checks still have real evidence.
+    public void Attach(LiveWriter writer){
+        lock(gate){
+            Writer=writer;
+            if(!draftsClosed && latest!=null)ScheduleDraft();
+        }
+    }
+    Task CloseDrafts(){
+        lock(gate){draftsClosed=true;return edits;}
+    }
     // Windows accessibility calls may block. Keep receiving speech and retain
     // only the newest pending snapshot while the editor applies an older one.
     public void Publish(string text,CancellationToken ct){
         if(ct.IsCancellationRequested || String.IsNullOrWhiteSpace(text))return;
-        Transcript=text;
-        if(Writer==null)return;
         lock(gate){
-            latest=text;
-            if(busy)return;
-            busy=true;
-            edits=Task.Run(delegate{
-                while(true){
-                    string next;
-                    lock(gate){
-                        next=latest;latest=null;
-                        if(next==null || Cancel.IsCancellationRequested){busy=false;return;}
-                    }
-                    try{
-                        if(Touched)Writer.Pause();
-                        Writing=Writer.Draft(next);
-                    }catch{Writer.Pause();}
-                }
-            });
+            if(draftsClosed || Cancel.IsCancellationRequested)return;
+            prior=Transcript;
+            Transcript=latest=text;
+            if(Writer!=null)ScheduleDraft();
         }
+    }
+    // Caller owns gate. No UI Automation work happens under this lock.
+    void ScheduleDraft(){
+        if(busy)return;
+        busy=true;
+        edits=Task.Run(delegate{
+            while(true){
+                string next,before;
+                lock(gate){
+                    next=latest;before=prior;latest=null;
+                    if(next==null || Cancel.IsCancellationRequested){busy=false;return;}
+                }
+                try{
+                    if(Touched)Writer.Pause();
+                    Writing=Writer.Draft(next,before);
+                }catch{Writer.Pause();}
+            }
+        });
     }
     internal Task FlushEdits(){lock(gate)return edits;}
     internal async Task<string> Receive(WebSocket ws,CancellationToken ct){
@@ -212,6 +228,23 @@ class Speech {
             }
         }
     }
+    // Batch only frames already captured during connection setup or a slow send.
+    // The first available frame never waits for another microphone callback.
+    internal static IEnumerable<byte[]> Packets(BlockingCollection<byte[]> frames,CancellationToken ct){
+        foreach(var first in frames.GetConsumingEnumerable(ct)){
+            byte[] next;
+            if(!frames.TryTake(out next)){yield return first;continue;}
+            using(var packet=new MemoryStream(3200)){
+                packet.Write(first,0,first.Length);
+                int count=1;
+                do{
+                    packet.Write(next,0,next.Length);
+                    count++;
+                }while(count<5 && frames.TryTake(out next));
+                yield return packet.ToArray();
+            }
+        }
+    }
     async Task<string> Live(string key){
         using(var ws=new ClientWebSocket())
         using(var time=CancellationTokenSource.CreateLinkedTokenSource(Cancel.Token)){
@@ -225,7 +258,7 @@ class Speech {
             var read=Receive(ws,ct);
             Exception sendError=null;
             try{
-                foreach(byte[] frame in queue.GetConsumingEnumerable(ct)){
+                foreach(byte[] frame in Packets(queue,ct)){
                     if(read.IsFaulted) return await read;
                     time.CancelAfter(5000);
                     await Send(ws,@"{""realtimeInput"":{""audio"":{""mimeType"":""audio/pcm;rate=16000"",""data"":"""+Convert.ToBase64String(frame)+@"""}}}",ct);
@@ -267,7 +300,7 @@ class Speech {
     public async Task<string> Run(string key,Task capture,bool live){
         string text=null;
         if(live)try{text=await Live(key);}catch(Exception){Fallback=true;}
-        await FlushEdits();
+        await CloseDrafts();
         await capture;
         Cancel.Token.ThrowIfCancellationRequested();
         if(pcm.Length==0)throw new IOException("No audio frames arrived. Check the Windows default microphone.");

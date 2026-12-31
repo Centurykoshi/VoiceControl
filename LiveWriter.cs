@@ -12,6 +12,10 @@ class LiveWriter {
     static string Inline(string text){
         return System.Text.RegularExpressions.Regex.Replace(text,@"[\r\n\t\u2028\u2029]+"," ").Trim();
     }
+    public bool Draft(string text,string preceding){
+        if(StabilizeDrafts)previous=Inline(preceding);
+        return Draft(text);
+    }
     public bool Draft(string text){
         if(!StabilizeDrafts)return Update(text);
         if(paused)return false;

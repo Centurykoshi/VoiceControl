@@ -39,6 +39,34 @@ class FakeStream : WebSocket {
 
 
 static class Checks {
+    public static bool CatchUp(){
+        var speech=new Speech();
+        string field="";
+        speech.Publish("Next phrase wor",CancellationToken.None);
+        speech.Publish("Next phrase works",CancellationToken.None);
+        var writer=new LiveWriter((old,text)=>{field+=text;return old=="";}){StabilizeDrafts=true};
+        speech.Attach(writer);
+        if(!speech.FlushEdits().Wait(2000) || field!="Next phrase")return false;
+        if(!writer.Update("Next phrase works") || field!="Next phrase works")return false;
+        using(var frames=new System.Collections.Concurrent.BlockingCollection<byte[]>()){
+            for(byte i=0;i<13;i++)frames.Add(new byte[]{i});
+            frames.CompleteAdding();
+            int n=0,packets=0;
+            foreach(var chunk in Speech.Packets(frames,CancellationToken.None)){
+                packets++;
+                if(chunk.Length>5)return false;
+                foreach(var sample in chunk)if(sample!=n++)return false;
+            }
+            if(n!=13 || packets!=3)return false;
+        }
+        using(var frames=new System.Collections.Concurrent.BlockingCollection<byte[]>()){
+            var single=new byte[640];
+            frames.Add(single);
+            using(var timeout=new CancellationTokenSource(1000))
+            using(var stream=Speech.Packets(frames,timeout.Token).GetEnumerator())
+                return stream.MoveNext() && stream.Current==single;
+        }
+    }
     public static bool SlowEditor(){
         var started=new ManualResetEventSlim();
         var go=new ManualResetEventSlim();
