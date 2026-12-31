@@ -1,0 +1,50 @@
+name: Publish verified Voice Control v0.9.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.9.0.yml']
+permissions:
+  contents: write
+concurrency:
+  group: voicecontrol-release-v0-9-0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Centurykoshi/VoiceControl' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Verify exact reviewed source and existing Windows binary
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "060682e06a8353e28b20f2262f68e997f407e66e"
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = "$(printf '%s\n' '.github/workflows/release-0.9.0.yml' README.md)"
+          test "$(stat -c%s VoiceControl.exe)" = 226816
+          test "$(tr -d '\r\n' < docs/preview-sha256.txt)" = "CF5E304E842AA32A97F6708DC07DE5600C3EB31E5D7A11AD8659BE2DB0CF065B"
+          printf '%s  %s\n' 'cf5e304e842aa32a97f6708dc07de5600c3eb31e5d7a11ad8659be2db0cf065b' VoiceControl.exe > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Publish only the new v0.9.0 release
+        run: |
+          set -euo pipefail
+          # Refuse to replace an existing tag, published release, or draft.
+          existing_tags="$(git ls-remote --tags origin refs/tags/v0.9.0)"
+          test -z "$existing_tags"
+          existing_releases="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "v0.9.0") | .id')"
+          test -z "$existing_releases"
+          git tag v0.9.0 "$GITHUB_SHA"
+          git push origin refs/tags/v0.9.0
+          test "$(git ls-remote --tags origin refs/tags/v0.9.0 | cut -f1)" = "$GITHUB_SHA"
+          gh release create v0.9.0 VoiceControl.exe SHA256SUMS.txt --verify-tag --title "Voice Control v0.9.0" --notes "Portable, unsigned Windows 10/11 x64 dictation; .NET Framework 4.8. Live typing and overlapping holds, compact indicator, verified icon, safer API-key entry, finite local recognition for Windows-identified masked fields, and final-on-release art-editor compatibility mode. Local masked-field speech requires an installed Windows desktop speech recognizer; no cloud fallback. Physical Photoshop and Clip Studio Paint testing remains pending. Windows CI run 52985292219 verified synthetic recognition, actual Chromium insertion and masked-field guards. No rebuild in this release workflow; the exact tested executable is 226,816 bytes."
+          mkdir release-check
+          gh release download v0.9.0 --pattern VoiceControl.exe --pattern SHA256SUMS.txt --dir release-check
+          cmp VoiceControl.exe release-check/VoiceControl.exe
+          cmp SHA256SUMS.txt release-check/SHA256SUMS.txt
+          (cd release-check && sha256sum --check SHA256SUMS.txt)

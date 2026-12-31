@@ -1,44 +1,88 @@
 # Voice Control
 
-Hold a shortcut and speak. With Voice Control focused, your words appear in the center of the right side of the canvas. In another app, they go into its focused text field. When dictating in another app, a 100 × 28 pixel glass indicator appears at the bottom center of the active screen, above the taskbar. It shows Listening in quiet moments and a waveform when you speak.
+A small, portable Windows dictation tool. Hold a shortcut, speak, then release. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.9.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/raw/060682e06a8353e28b20f2262f68e997f407e66e/VoiceControl.exe)** · **v0.9.0** · 226,816 bytes (221.5 KiB) · [Releases](https://github.com/Centurykoshi/VoiceControl/releases)
+
+Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
 ![Voice Control settings](docs/voice-control.png)
- 
-The glass waveform gives way to live text when you speak. The shortcut label follows your selection.
+
+## What it can do
+
+- **Hold-to-talk:** Caps Lock by default, F1–F24 as alternatives, and an optional Mouse 4 or Mouse 5 shortcut.
+- **Live typing:** Gemini Transcribe Live 1 displays words during a recording. Turn live typing off for a completed-phrase transcription on release using Gemini 3.1 Flash-Lite.
+- **Practice before saving:** Enter your key, focus the app's own dictation canvas, and test a shortcut before choosing **Save & hide**. The API key field itself is excluded from dictation.
+- **Keep speaking:** Begin the next hold while the previous phrase is finishing. The next capture starts when the microphone is available; text is inserted in order.
+- **Quiet feedback:** A compact 100 × 28 glass indicator shows listening and speech activity above the taskbar when another app is focused. Status notices appear briefly at the lower right; identical notices are suppressed for 12 seconds.
+- **Recovery:** If an editor rejects a safe correction or focus changes, review the recovered transcript in the app, then copy it if appropriate.
+- **Local masked-field recognition:** For password fields Windows can identify, use the installed Windows desktop speech recognizer rather than sending their audio to Gemini. This mode is final-only, with no automatic cloud fallback.
+- **Custom art-editor mode:** Photoshop and Clip Studio Paint text layers have a final-on-release compatibility path that rechecks the foreground window and native focus.
 
 ![Live dictation preview](docs/dictation.png)
 
-![Listening](docs/listening.png) ![Speaking](docs/indicator.png)
-
-Status messages appear silently at the lower right and disappear automatically. Identical messages are suppressed for 12 seconds.
+![Listening indicator](docs/listening.png) ![Speech activity indicator](docs/indicator.png)
 
 ## Get started
 
-1. Quit any earlier copy of Voice Control or Murmur from the system tray.
-2. Run `VoiceControl.exe`. If you already have a saved key, click the tray icon to open settings. Otherwise, paste your Gemini API key. Hold the eye icon to check it.
-3. With Voice Control in focus, hold **Caps Lock** while you speak. Release to finish. You can test your key and keyboard shortcut here before saving. Scroll over long transcripts to review earlier lines. Right-click the transcript to copy or clear it.
-4. Choose **Save & hide** to apply your settings. Click an editable field in another app and hold your shortcut. You can start the next hold while the previous phrase is finishing. Capture begins as the microphone becomes free and results are inserted in order. A new hold within 1.8 seconds of completion continues the canvas transcript or adds spacing in the same external field. The microphone is only active during holds.
-5. Click the waveform tray icon to reopen settings. Right-click it to quit.
+1. Quit any earlier copy of Voice Control or Murmur from the system tray before running this version.
+2. Download and run `VoiceControl.exe`. It is portable and unsigned; a Windows SmartScreen warning is possible. Verify the checksum below before using it.
+3. Open settings from the tray waveform icon, enter your Gemini API key, and select your preferred hold shortcut. Hold the eye icon only if you need to check the key.
+4. Click the app's dictation canvas, hold the shortcut, speak, and release. You can scroll through the transcript or right-click it to copy or clear.
+5. Choose **Save & hide** to apply settings. Click an editable field in another application and use the same shortcut.
+6. Click the waveform tray icon to reopen settings, or right-click it to quit.
 
-Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 instead, which replaces the selected key's normal action. You can also assign Mouse 4 or Mouse 5 as a secondary shortcut. The selected side button replaces its usual action during dictation. Press **Esc** to stop dictation. Already inserted words remain in the field. Each recording is limited to two minutes.
+Tap Caps Lock briefly to toggle capitalization. Assigning an F-key or mouse side button replaces that input's normal action during dictation. Press **Esc** to cancel; previously inserted words remain. Each recording is limited to two minutes. The microphone is active only around a held dictation session, not continuously listening in the background.
 
-## How it works
+![Mouse shortcut settings](docs/mouse.png)
 
-Voice Control uses the Windows default microphone and Gemini Transcribe Live 1. Quiet frames receive bounded gain inside the app. The app never changes Windows volume. A brief silent tail helps mark the end of speech. If the waveform stays flat, check the default input, mute switch and desktop microphone permissions in Windows. Try the Voice Control canvas first to separate recognition from editor issues. Turn off **Live typing** to transcribe after release with Gemini 3.1 Flash-Lite. If streaming fails, Voice Control may send the recording to Gemini 3.1 Flash-Lite after release.
+## How dictation works
 
-When another app has focus, Windows UI Automation identifies editable fields. In Chromium editors such as the ChatGPT composer, live typing waits for words to repeat across successive recognition updates. This can put typing a word or two behind your speech. Releasing the shortcut flushes the final text. Line breaks become spaces to avoid submitting a message. If an editor has trouble with corrections, turn off **Live typing** and choose **Save & hide** for a single insertion on release. If Voice Control was visible when you started, the panel also displays the transcript. While hidden, successful external dictation leaves the panel unchanged. If you type, change focus, or the editor cannot verify a correction, insertion may pause. Check the settings window for a recovery transcript before starting another recording. Some editors and elevated windows may ignore simulated typing. Avoid dictating sensitive information.
+### Regular text fields
 
-## Privacy and cost
+Voice Control captures the default Windows microphone and uses Gemini Transcribe Live 1 for live recognition. It can use Gemini 3.1 Flash-Lite after release when live typing is disabled, or as a fallback if regular cloud streaming fails.
 
-Except for recognized password fields, audio goes directly to Google under your API key. Gemini usage may incur charges. Cancellation cannot recall audio already sent. Voice Control has no sign-up or application server. It does not save audio or transcript files.
+Windows UI Automation identifies editable controls. For Chromium editors, Voice Control waits until words repeat across successive recognition updates before committing them, so live typing can trail speech by a word or two. Releasing the shortcut flushes the final text. It verifies a previously inserted draft before replacing it rather than guessing backspaces; line breaks become spaces to avoid accidentally submitting a message. A new hold within 1.8 seconds of completing a phrase can continue the canvas transcript or add spacing in the same external field.
 
-Windows DPAPI encrypts the key and preferences for the current Windows user in `%LOCALAPPDATA%\Murmur\settings.bin`. This legacy location keeps upgrades compatible. Other software running under your Windows account may be able to decrypt it. Choose **Forget key** to remove the file. Never commit your API key.
+If Voice Control is open while external dictation starts, the panel can mirror the ordinary transcript. If hidden, successful external dictation leaves the panel unchanged. If editing starts manually, focus changes, or a correction cannot be verified, insertion may pause. Some editors and elevated windows can reject simulated typing. Open settings to recover ordinary text; try disabling live typing for a single completed insertion.
+
+### Photoshop and Clip Studio Paint
+
+1. Activate the Text tool in your art application and click into a text layer until you see its blinking caret.
+2. Hold the dictation shortcut, speak, then release.
+3. Keep that text layer active until the completed phrase is inserted.
+
+These applications can expose an entire editing canvas as one native control rather than an ordinary UI Automation text field. Voice Control's compatibility path sends **a single completed Unicode phrase**, rechecking the captured foreground window and native focus. It does not use the clipboard or live draft corrections for these art targets.
+
+Windows cannot certify that a custom canvas is still accepting text or that it accepted an insertion. This mode has been implemented and native focus behavior tested with a synthetic editor fixture, but **physical Photoshop and Clip Studio Paint testing is still pending**. Explicitly activate a text layer and keep focus there; do not use it on a drawing surface.
+
+### Password fields and credentials
+
+For a password field identified by Windows UI Automation, Voice Control uses the installed **Windows desktop speech recognizer locally** on the captured audio. The complete phrase is inserted once on release. This path does not send audio to Gemini, add automatic spacing, expose a live transcript, or retain a recovery transcript. If the local recognizer or required speech language pack is unavailable, it stops rather than falls back to the cloud.
+
+The app also blocks a new own-panel recording while its Gemini API key is focused or revealed, and cancels an active own-panel recording if you enter or reveal that credential. This is not a universal secure-field detector: unmarked custom inputs may be treated as ordinary cloud dictation. Local recognition can change capitalization or punctuation, and secure desktop prompts are outside scope. Prefer a password manager for actual secrets rather than dictating them.
+
+## Privacy and usage
+
+Regular dictation audio goes directly to Google under your Gemini API key. Gemini usage may incur charges or be subject to free-tier limits and provider data-use terms. Canceling cannot recall audio that has already been sent. Avoid using cloud dictation for sensitive or confidential information.
+
+Voice Control has no sign-up, application server, or saved audio/transcript files. Current practice and recovery text are held in memory while the app runs. Windows DPAPI encrypts the API key and preferences for the current Windows user at:
+
+`%LOCALAPPDATA%\Murmur\settings.bin`
+
+The former Murmur name is retained in this path for upgrades. Other software running under the same Windows account may be able to decrypt it. Choose **Forget key** to remove the saved settings. Never commit an API key.
+
+## Voice pipeline and troubleshooting
+
+- The microphone uses 20 ms frames, with 640 ms of capture buffer capacity. Quiet frames receive bounded gain within the app; Windows volume is not changed.
+- During connection setup or network delays, up to five already captured frames may travel together. Live frames are normally sent immediately.
+- Editor updates run separately from speech recognition; when busy, the newest pending draft is retained. Overlapping holds retain recent drafts for stable-word checks.
+- Release allows a short settling window for late recognition updates (480 ms after a turn boundary or 950 ms otherwise). This is a heuristic, not a guarantee that every delayed word arrives.
+- If the waveform stays flat, check your default input, mute switch, sound level and Windows desktop microphone permissions. Try the app's own canvas first to distinguish recognition problems from an editor's insertion behavior.
 
 ## Build and test
 
-Run these commands in PowerShell from the repository root. Quit the running executable before rebuilding.
+From the repository root in PowerShell on Windows, quit the running executable before rebuilding:
 
 ```powershell
 .\build.ps1
@@ -46,20 +90,22 @@ $test = Start-Process .\VoiceControl.exe -ArgumentList '--test' -Wait -PassThru
 $test.ExitCode
 ```
 
-Exit code 0 means the offline tests passed. They simulate Gemini responses across pauses, overlapping holds that finish out of order, transcript revisions, and window transitions. They do not test microphone hardware, a live Google connection, or typing in an external app.
+The build uses the Windows .NET Framework C# compiler and system libraries. It verifies the executable's icon and enforces an 8 MB executable-size limit. The optional installed System.Speech component is loaded only for the local masked-field path.
 
-## Verify the included executable
+The offline tests simulate transcript revisions, pauses, overlapping holds, ordered output, cancellation, finite local speech recognition, audio-buffer cleanup, credential focus and UI transitions. The [verified Windows CI run](https://github.com/Centurykoshi/VoiceControl/actions/runs/52985292219) also exercised a real local Chromium contenteditable fixture, native focus snapshots, synthetic offline speech, and masked-field insertion/focus guards. It did not use a physical microphone, real Gemini key, actual passwords, or the installed Photoshop / Clip Studio Paint applications.
 
-Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding and compare the result with [the preview checksum](docs/preview-sha256.txt).
+## Verify the download
 
-## Voice pipeline in 0.8.1
+Before running or rebuilding the v0.9.0 executable:
 
-Capture uses 20 ms frames with 640 ms of microphone buffer capacity. Editor updates run separately from recognition. If the editor is busy, only the newest pending draft is kept. After release, a confirmed transcript gets a short settling window (480 ms after a turn boundary, otherwise 950 ms) for late updates. Unconfirmed speech still uses the existing timeout and fallback. This is a timing heuristic and cannot guarantee that every delayed word arrives.
+```powershell
+Get-FileHash .\VoiceControl.exe -Algorithm SHA256
+```
 
-During connection setup or network delays, up to five already captured frames travel together. Live frames are sent immediately. When another phrase is finishing, the next hold retains its two most recent drafts so the browser can type stable words as soon as the previous insertion finishes.
+Expected SHA-256:
 
-## Text layers and password fields in 0.9.0
+```
+CF5E304E842AA32A97F6708DC07DE5600C3EB31E5D7A11AD8659BE2DB0CF065B
+```
 
-In Photoshop or Clip Studio Paint, activate the Text tool and click into the text layer until you see a blinking caret. Hold your shortcut, speak, then release. Voice Control sends the completed phrase as Unicode input to the focused control. These apps can expose an entire canvas as one control, so keep the same text layer active until insertion finishes. Windows cannot confirm whether a custom canvas accepted the text. This mode does not use the clipboard.
-
-For a password field identified by Windows, Voice Control sends a single insertion on release. It skips live edits, automatic spacing between holds, the transcript preview and recovery text. For these fields only, the installed Windows desktop speech recognizer processes the recording locally. If unavailable, insertion stops without a cloud fallback. Other fields, including unmarked custom fields, still send audio to Google. Recognition may change capitalization or punctuation. Use a password manager for secrets. Secure desktop prompts are outside the scope of this feature.
+See the [checked-in checksum](docs/preview-sha256.txt). The verified Windows build is [pinned to commit 060682e](https://github.com/Centurykoshi/VoiceControl/commit/060682e06a8353e28b20f2262f68e997f407e66e), with the Windows icon checked in the actual executable.
