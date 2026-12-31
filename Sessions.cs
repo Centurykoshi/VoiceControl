@@ -14,7 +14,7 @@ sealed class Take {
     public Target target;
     public string key,result="",prefix="";
     public Target recent;
-    public bool panel,mirror,live,started,inserted;
+    public bool panel,mirror,live,started,inserted,mouse,toggle;
     public Rectangle area;
     public IntPtr window;
     public Take previous;
@@ -61,7 +61,7 @@ partial class VoiceControl {
         if(!local)take.destination=Task.Run(()=>Target.Get(win));
         pressed=take;pending.Add(take);
         notice.Dismiss();
-        status.Text="Audio goes to Google. Esc stops dictation.";
+        status.Text="Audio goes to Google. Esc cancels dictation.";
         timer.Start();
     }
     void TickSession(){
@@ -83,13 +83,14 @@ partial class VoiceControl {
         page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
         bool blocked=audio.Touched || (audio.Writer!=null && audio.Writer.Blocked);
         bool onRelease=!t.live || audio.Fallback || (t.target!=null && t.target.FinalOnly);
-        page.mode=blocked?"Recording":audio.Reconnecting?"Reconnecting":onRelease?"On release":audio.Transcript.Length>0?"Live typing":"Listening";
+        page.mode=blocked?"Recording":audio.Reconnecting?"Reconnecting":onRelease?(t.toggle?"On stop":"On release"):audio.Transcript.Length>0?"Live typing":"Listening";
         badge.state=page.finishing?"Finishing…":page.mode;
     }
     void Release(long elapsed,bool keyboard=true){
-        var t=pressed;pressed=null;
+        var t=pressed;EndPress();
         if(t==null)return;
         t.audio.Stop.Set();
+        if(t.toggle)status.Text="Finishing dictation...";
         if(t.started)return;
         if(elapsed<175){
             t.audio.Cancel.Cancel();
@@ -103,7 +104,7 @@ partial class VoiceControl {
     void CancelPanelForCredential(){
         var t=pressed;
         if(t==null || !t.panel)return;
-        pressed=null;
+        EndPress();
         t.audio.Cancel.Cancel();t.audio.Stop.Set();
         if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
         if(lastPanel)BreakPhrase();
@@ -112,7 +113,7 @@ partial class VoiceControl {
         status.Text="Dictation stopped while editing your API key.";
     }
     void Abort(){
-        BreakPhrase();pressed=null;deferredNotice="";
+        BreakPhrase();EndPress();deferredNotice="";
         foreach(var t in pending.ToArray()){
             t.audio.Cancel.Cancel();t.audio.Stop.Set();
             if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
@@ -138,7 +139,7 @@ partial class VoiceControl {
             t.target=t.destination.Result;
             if(t.target.Password){
                 t.mirror=false;t.key=null;
-                status.Text="Local Windows dictation. Release to insert.";
+                status.Text="Local Windows dictation. Finish to insert.";
                 return await Task.Run(()=>t.audio.LocalOnly(t.capture));
             }
         }
@@ -153,6 +154,7 @@ partial class VoiceControl {
             if(t.prefix.Length==0 && (!t.panel || t.previous==null || !t.previous.panel))page.Text="";
             page.recording=true;page.energy=0;page.finishing=false;page.elapsedSeconds=0;page.mode="Listening";
         }
+        if(t.toggle && tray.Visible)tray.Text="Recording - press again to finish";
         if(!t.panel){badge.state="Listening";badge.Rise(t.area);}else badge.Fade();
         // Run recognition concurrently. Only the oldest unresolved take may type.
         var resultTask=fakeResult!=null?fakeResult(t):Transcribe(t);
@@ -173,7 +175,7 @@ partial class VoiceControl {
             string result=await resultTask;
             if(session.Cancel.IsCancellationRequested)return;
             if(String.IsNullOrWhiteSpace(result)){
-                Report(t,session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Hold the shortcut until you finish speaking.");
+                Report(t,session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Check your microphone and try again.");
                 return;
             }
             if(t.panel)result=LiveWriter.Append(t.Continues(t.previous)?t.previous.result:t.prefix,result);
@@ -199,7 +201,8 @@ partial class VoiceControl {
             }else if(t.inserted && !session.Cancel.IsCancellationRequested){
                 lastPanel=t.panel;lastTarget=t.target;sinceOutput.Restart();
             }
-            if(pressed==t)pressed=null;
+            if(pressed==t)EndPress();
+            if(t.toggle && t.inserted && current==t)status.Text="Dictation complete.";
             pending.Remove(t);
             if(current==null && !quitting && deferredNotice.Length>0){
                 notice.Slide(deferredNotice,deferredArea);deferredNotice="";

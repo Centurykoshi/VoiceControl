@@ -9,7 +9,7 @@ partial class VoiceControl {
     const int Ctrl=1,Alt=2,Shift=4,Win=8;
     int modifiers,heldMods,recordMods,capturedKey;
     bool recordingKeys,loaded,dirty;
-    Soft picker;
+    Soft picker,clearBinding;
     Label saveState;
     readonly Timer persistTimer=new Timer{Interval=500};
     static int Mod(int k){
@@ -35,17 +35,19 @@ partial class VoiceControl {
     }
     void DescribeKey(int k,int mods){
         previewKey=k;modifiers=mods;
-        string name=KeyName(k,mods);
-        sky.shortcut=name;picker.Text=name.Replace(" + ","+");
+        string name=k==0?"Off":KeyName(k,mods);
+        sky.shortcut=k==0?"":name;picker.Text=name.Replace(" + ","+");
         picker.AccessibleName="Change shortcut, currently "+name;
-        picker.Width=Math.Min(176,Math.Max(98,TextRenderer.MeasureText(picker.Text,picker.Font).Width+16));
-        picker.Left=336-picker.Width;
-        page.Preview(0);sky.Invalidate();
+        picker.Width=156;
+        picker.Left=55;
+        page.Preview(k==0?secondary.SelectedIndex:0);sky.Invalidate();
     }
     void RecordKeys(bool on){
         if(on && (held || heldMouse!=0 || current!=null))return;
         recordingKeys=on;recordMods=0;page.choosing=on;page.chord="";
-        picker.Text=on?"Press keys":sky.shortcut.Replace(" + ","+");
+        clearBinding.Visible=on && previewKey!=0;
+        if(page.Actions!=null)page.Actions();
+        picker.Text=on?"Press keys":previewKey==0?"Off":sky.shortcut.Replace(" + ","+");
         status.Text=on?"This replaces the shortcut's usual action.":"Audio goes to Google. Esc cancels dictation.";
         sky.Invalidate();
     }
@@ -61,23 +63,27 @@ partial class VoiceControl {
         if(up)return true;
         capturedKey=k;
         if(k==27){RecordKeys(false);return true;}
+        if((k==8 || k==46) && recordMods==0){
+            RecordKeys(false);DescribeKey(0,0);Changed(true);
+            status.Text="Keyboard shortcut off. Click Off to assign a key.";return true;
+        }
         if(!Allowed(k,recordMods)){
             status.Text="Try Ctrl, Alt, Shift or Win with a key, or use Caps Lock or F1 to F24.";
             return true;
         }
         int chosen=recordMods;
         RecordKeys(false);DescribeKey(k,chosen);
-        status.Text=chosen==0?"Hold "+sky.shortcut+" to dictate.":"Release the modifiers and keep holding "+KeyName(k,0)+" for live typing.";
+        status.Text=keyToggle?"Press "+sky.shortcut+" again to finish.":chosen==0?"Hold "+sky.shortcut+" to dictate.":"Release the modifiers and keep holding "+KeyName(k,0)+" for live typing.";
         Changed(true);
         return true;
     }
-    static string Payload(int k,int mods,bool live,string value,int mouse){
-        return "v2\n"+live+"\n"+value+"\n"+mouse+"\n"+k+"\n"+mods;
+    static string Payload(int k,int mods,bool live,string value,int mouse,bool keyboardToggle=false,bool buttonToggle=false){
+        return "v3\n"+live+"\n"+value+"\n"+mouse+"\n"+k+"\n"+mods+"\n"+keyboardToggle+"\n"+buttonToggle;
     }
     static void ReadKeys(string[] a,out int k,out int mods){
-        if(a[0]=="v2"){k=int.Parse(a[4]);mods=int.Parse(a[5]);}
+        if(a[0]=="v2" || a[0]=="v3"){k=int.Parse(a[4]);mods=int.Parse(a[5]);}
         else{int old=int.Parse(a[0]);k=old==0?20:111+old;mods=0;}
-        if(!Allowed(k,mods))throw new InvalidDataException();
+        if(!(k==0 && mods==0 && a[0]=="v3") && !Allowed(k,mods))throw new InvalidDataException();
     }
     static void WritePrefs(string path,byte[] data){
         Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -96,7 +102,7 @@ partial class VoiceControl {
     void SavePending(){
         persistTimer.Stop();
         if(!dirty || !loaded)return;
-        if(held || heldMouse!=0){persistTimer.Start();return;}
+        if(held || heldMouse!=0 || pressed!=null){persistTimer.Start();return;}
         try{
             if(!Apply(true)){saveState.Text="Not saved";return;}
             dirty=false;saveState.Text=trialKey==key?"Saved":"Check key";
@@ -114,6 +120,14 @@ partial class VoiceControl {
         string path=Path.Combine(Path.GetTempPath(),"vc-"+Guid.NewGuid().ToString("N")+".bin");
         string original=file;
         try{
+            RecordKeys(true);CaptureKey(8,false);CaptureKey(8,true);
+            if(previewKey!=0 || sky.shortcut!="")return false;
+            var empty=Decode(Encode(Payload(0,0,true,"",2,true,false)));
+            ReadKeys(empty,out k,out m);LoadModes(empty);
+            if(k!=0 || m!=0 || !keyToggle || mouseToggle)return false;
+            LoadModes(new[]{"v2","True","","0","20","0"});
+            if(keyToggle || mouseToggle)return false;
+            DescribeKey(82,Win);
             WritePrefs(path,Encode(Payload(20,0,true,"",0)));
             file=path;loaded=true;
             secret.Text="offline-synthetic-key";
@@ -131,7 +145,7 @@ partial class VoiceControl {
         }finally{
             loaded=false;dirty=false;persistTimer.Stop();file=original;
             if(File.Exists(path))File.Delete(path);
-            DescribeKey(20,0);vk=20;UpdateLive(true);liveSaved=true;page.preview=false;
+            DescribeKey(20,0);UpdateLive(true);liveSaved=true;page.preview=false;
             secret.Clear();key="";forget.Visible=false;saveState.Text="Saves automatically";
             status.Text="Audio goes to Google. Esc cancels dictation.";
         }

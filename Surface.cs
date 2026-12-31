@@ -61,14 +61,10 @@ sealed class Surface : Panel {
             string[] tips={"Click to change","Optional second shortcut","Show words as you speak","Start in the tray at sign-in"};
             for(int i=0;i<4;i++){
                 int y=Row(i);
-                if(i%2==0){
-                    int top=y-Pitch/2;
-                    Art.Glass(g,18,top,Rail-36,Pitch*2,15,0x3b3b47);
-                    using(var line=new Pen(Art.C(0x393945)))g.DrawLine(line,35,top+Pitch,Rail-35,top+Pitch);
-                }
-                Glyph(g,44,y,i);
-                Art.Txt(g,names[i],65,y-18,13,0xf5f4fb,true);
-                Art.Txt(g,tips[i],65,y+2,11,0xbabac9);
+                using(var line=new Pen(Art.C(0x32323e)))g.DrawLine(line,23,y-Pitch/2,Rail-23,y-Pitch/2);
+                Glyph(g,33,y,i);
+                Art.Txt(g,names[i],57,y-18,13,0xf5f4fb,true);
+                if(i>=2)Art.Txt(g,tips[i],57,y+2,12,0xbabac9);
             }
             using(var ring=new Pen(Art.C(0xa5a5bb)))g.DrawEllipse(ring,23,Height-99,12,12);
             Art.Txt(g,"i",28,Height-101,11,0xc4c4d5,true);
@@ -154,7 +150,8 @@ sealed class Surface : Panel {
         Art.Glass(g,242,70,105,25,12,0x42424d);
         using(var dot=new SolidBrush(Art.C(ready?0xd7ccff:0x9898a3)))g.FillEllipse(dot,252,80,5,5);
         Art.Txt(g,ready?"Key saved":"Key required",264,74,12,0xcacacf);
-        Art.Box(g,19,142,330,40,10,0x161619,0x161619,focused?0x8a849e:0x414146);
+        using(var fill=new SolidBrush(Art.C(0x161619)))g.FillRectangle(fill,20,142,328,39);
+        using(var edge=new Pen(Art.C(focused?0xbfb6ef:0x474752)))g.DrawLine(edge,20,181,348,181);
         page.Draw(g,Canvas,shortcut,clock.Elapsed.TotalSeconds);
     }
     protected override void Dispose(bool disposing){

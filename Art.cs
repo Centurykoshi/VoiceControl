@@ -116,7 +116,22 @@ class Soft:Button{
         }
         else{
             var rect=ClientRectangle;
-            if(style==7)Art.Glass(g,1,1,Width-3,Height-3,9,Mix(0x41414c,0xa49abb,highlight));
+            if(style==8 || style==9 || style==10){
+                bool selected=style==8;
+                int ink=selected?0xf6f4ff:style==9?0xa9a9ba:0xd3cbf2;
+                using(var font=new Font(selected?"Segoe UI Semibold":"Segoe UI",12,GraphicsUnit.Pixel)){
+                    int w=Math.Min(Width-18,TextRenderer.MeasureText(Text,font,Size.Empty,TextFormatFlags.NoPadding).Width);
+                    var box=style==10?new Rectangle(2,0,Width-17,Height):ClientRectangle;
+                    var flags=TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+                    TextRenderer.DrawText(g,Text,font,box,Art.C(Mix(ink,0xffffff,highlight)),flags|(style==10?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter));
+                    using(var pen=new Pen(Art.C(selected?0xd8ceff:0xaaa4c1),1.4f)){
+                        if(style==10)g.DrawLines(pen,new[]{new Point(w+9,Height/2-1),new Point(w+12,Height/2+2),new Point(w+15,Height/2-1)});
+                        else if(selected)g.DrawLine(pen,(Width-w)/2,Height-4,(Width+w)/2,Height-4);
+                    }
+                }
+                if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+                return;
+            }
             if(style==1){
                 int inset=down?4:2-(int)Math.Round(highlight);
                 int a=Mix(0xf3f2f6,0xffffff,highlight),b=0xe6e5eb;

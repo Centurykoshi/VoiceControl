@@ -4,7 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 static class GlassWave {
-    public static void Draw(Graphics g,Rectangle bounds,string name,double time){
+    public static void Draw(Graphics g,Rectangle bounds,string name,double time,bool toggle){
         var saved=g.Save();
         g.SmoothingMode=SmoothingMode.AntiAlias;
         g.TranslateTransform(bounds.Left+bounds.Width/2,bounds.Top+bounds.Height/2-14);
@@ -43,13 +43,10 @@ static class GlassWave {
         using(var faint=new SolidBrush(Art.C(0xbab8cd))){
             bool chord=name.Contains(" + ");
             if(chord)name=name.Replace(" + ","+");
-            int width=(int)Math.Ceiling(g.MeasureString(name,font).Width)+14;
-            int x=-(width+110)/2;
-            g.DrawString("Hold",body,ink,new RectangleF(x,32,34,26),align);
-            Art.Glass(g,x+39,33,width,24,7,0x6b667f);
-            g.DrawString(name,font,ink,new RectangleF(x+39,32,width,26),align);
-            g.DrawString("to dictate",body,ink,new RectangleF(x+width+44,32,66,26),align);
-            g.DrawString(chord?"Keep holding the last key to speak":"Release when you're done",body,faint,0,73,align);
+            string prompt=name.Length==0?"No shortcut selected":(toggle?"Press ":"Hold ")+name+" to dictate";
+            string hint=name.Length==0?"Choose a keyboard or mouse shortcut":toggle?"Press again to finish":chord?"Keep holding the last key to speak":"Release when you're done";
+            g.DrawString(prompt,body,ink,new RectangleF(-bounds.Width/2+8,25,bounds.Width-16,39),align);
+            g.DrawString(hint,body,faint,0,74,align);
         }
         g.Restore(saved);
     }

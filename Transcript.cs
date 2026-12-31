@@ -12,6 +12,8 @@ sealed class Transcript : IDisposable {
     bool follow=true;
     float height,visualY=float.NaN;
     int secondary;
+    public int mouseBinding;
+    public bool keyToggle,mouseToggle;
     readonly System.Diagnostics.Stopwatch changeMode=new System.Diagnostics.Stopwatch();
     string lastLabel="";
     readonly System.Diagnostics.Stopwatch reveal=new System.Diagnostics.Stopwatch();
@@ -52,6 +54,9 @@ sealed class Transcript : IDisposable {
     public void Draw(Graphics g,Rectangle bounds,string shortcut,double time){
         int cx=bounds.Left+bounds.Width/2,cy=bounds.Top+bounds.Height/2;
         int width=bounds.Width-(bounds.Width<420?42:80);
+        int mouse=secondary!=0?secondary:shortcut.Length==0?mouseBinding:0;
+        string binding=mouse==0?shortcut:"Mouse "+(mouse+3);
+        bool toggle=mouse==0?keyToggle:mouseToggle;
         string label=choosing?"Shortcut":recording?(finishing?"Finishing":mode):"Transcript";
         if(lastLabel!=label){lastLabel=label;changeMode.Restart();}
         double pulse=recording && !finishing?.5+.5*Math.Sin(time*4):0;
@@ -69,17 +74,17 @@ sealed class Transcript : IDisposable {
                 g.DrawString(chord.Length==0?"Press your shortcut":chord+" + ...",prompt,ink,cx,cy-31,align);
                 ink.Color=Art.C(0xbdb8cf);
                 g.DrawString("Try Win + R or Ctrl + Shift + D",minor,ink,cx,cy+7,align);
-                g.DrawString("Esc to cancel",minor,ink,cx,cy+35,align);
+                g.DrawString("Backspace to clear  /  Esc to cancel",minor,ink,cx,cy+35,align);
             }
             return;
         }
         if(!recording && (empty || preview)){
-            GlassWave.Draw(g,bounds,secondary==0?shortcut:"Mouse "+(secondary+3),time);
+            GlassWave.Draw(g,bounds,binding,time,toggle);
             return;
         }
         var font=empty?prompt:words;
         format.Alignment=empty?StringAlignment.Center:StringAlignment.Near;
-        string caption=empty?(recording?(finishing?"Finishing…":mode=="On release"?"Text will appear on release":"Speak when you're ready"):"Hold "+shortcut+" to dictate"):value;
+        string caption=empty?(recording?(finishing?"Finishing…":(mode=="On release" || mode=="On stop")?toggle?"Text will appear when you stop":"Text will appear on release":"Speak when you're ready"):"Hold "+shortcut+" to dictate"):value;
         if(empty || measuredWidth!=width){
             height=g.MeasureString(caption,font,width,format).Height;
             limit=Math.Max(0,(int)Math.Ceiling(height)-bounds.Height+190);
@@ -117,7 +122,7 @@ sealed class Transcript : IDisposable {
             using(var align=new StringFormat{Alignment=StringAlignment.Center})
             using(var ink=new SolidBrush(Art.C(0xaaa6be)))
             using(var hint=new Font("Segoe UI",13,GraphicsUnit.Pixel))
-                g.DrawString("Hold "+shortcut+" to dictate again",hint,ink,cx,bounds.Bottom-52,align);
+                g.DrawString(binding.Length==0?"Choose a shortcut in Settings":(toggle?"Press ":"Hold ")+binding+" to dictate again",hint,ink,cx,bounds.Bottom-52,align);
         }
 
         var saved=g.Save();
