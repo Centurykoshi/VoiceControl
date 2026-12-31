@@ -1,8 +1,8 @@
 # Voice Control
 
-Hold a shortcut and speak. Words appear automatically in the focused Windows text field. A small microphone-responsive waveform appears at the bottom center of the screen. There is no separate dictation box.
+Hold a shortcut and speak. With Voice Control focused, your words appear in the right-hand Dictation panel. In another app, they go into its focused text field. A 64 × 22 pixel waveform appears at the bottom center of the screen.
 
-**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.6.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.6.1 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
 
@@ -11,9 +11,9 @@ Hold a shortcut and speak. Words appear automatically in the focused Windows tex
 ## Get started
 
 1. Quit any earlier copy of Voice Control or Murmur from the system tray.
-2. Run `VoiceControl.exe`. Enter your Gemini API key and choose **Save & hide**. Hold the eye icon to check the key. Existing Murmur keys and keyboard shortcuts carry over automatically. Live typing is always on in this preview.
-3. Click an editable field in Notepad. Hold **Caps Lock** while you speak, then release to finish. Wait for the indicator to disappear before starting again.
-4. Click the waveform tray icon to reopen settings. Right-click it to quit.
+2. Run `VoiceControl.exe`. Enter your Gemini API key and choose **Save**. Hold the eye icon to check the key. Existing Murmur keys and keyboard shortcuts carry over automatically. Live typing is always on in this preview.
+3. With Voice Control open and focused, hold **Caps Lock** while you speak, then release to finish. Wait for the indicator to disappear before starting again.
+4. Right-click the transcript to copy or clear it. Each new panel recording replaces the previous one. Close the window to hide it. Click the tray icon to reopen it or right-click to quit.
 
 Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 instead, which replaces the selected key's normal action. You can also assign Mouse 4 or Mouse 5 as a secondary shortcut. The selected side button replaces its usual action during dictation. Press **Esc** to stop dictation. Already inserted words remain in the field. Each recording is limited to two minutes.
 
@@ -21,7 +21,7 @@ Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 inst
 
 Voice Control uses the Windows default microphone and Gemini Transcribe Live 1. If streaming fails, Voice Control may send the recording to Gemini 3.1 Flash-Lite after release.
 
-Windows UI Automation identifies editable fields. If you type, change focus, or the editor cannot verify a correction, insertion may pause. Check the settings window for a recovery transcript before starting another recording. Some editors and elevated windows may ignore simulated typing. Avoid dictating sensitive information. Password fields identified by Windows are excluded.
+When another app has focus, Windows UI Automation identifies editable fields. If Voice Control was visible when you started, the panel also displays the transcript. While hidden, successful external dictation leaves the panel unchanged. If you type, change focus, or the editor cannot verify a correction, insertion may pause. Check the settings window for a recovery transcript before starting another recording. Some editors and elevated windows may ignore simulated typing. Avoid dictating sensitive information. Password fields identified by Windows are excluded.
 
 ## Privacy and cost
 
@@ -44,7 +44,3 @@ Exit code 0 means the offline tests passed. They simulate Gemini responses, tran
 ## Verify the included executable
 
 Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding and compare the result with [the preview checksum](docs/preview-sha256.txt).
-
-## Design
-
-The animated orb and starfield are drawn in native Windows code. Motion references include [Agent Orb Button](https://www.framer.com/marketplace/components/agent-orb-button/) and [Gravity Particles](https://www.framer.com/marketplace/components/gravity-particles/). The app requires no browser or Framer runtime.
