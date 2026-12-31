@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using System;
 using System.Collections.Generic;
 using System.Net.WebSockets;
@@ -14,8 +15,13 @@ class FakeStream : WebSocket {
         "{\"serverContent\": {\"interimInputTranscription\": {\"text\": \"world\"}, \"turnComplete\": false}}",
         "{\"serverContent\": {\"inputTranscription\": {\"text\": \"Hello world!\"}, \"turnComplete\": true}}"
     });
+    public bool pause;
+    public Action resume;
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer,CancellationToken ct){
-        byte[] data=Encoding.UTF8.GetBytes(events.Dequeue());
+        string msg=events.Dequeue();
+        if(pause && events.Count==3)msg=msg.Replace("false","true");
+        if(pause && events.Count==0){resume();msg=msg.Replace("Hello world!","world!");}
+        byte[] data=Encoding.UTF8.GetBytes(msg);
         Array.Copy(data,0,buffer.Array,buffer.Offset,data.Length);
         return Task.FromResult(new WebSocketReceiveResult(data.Length,WebSocketMessageType.Text,true));
     }
@@ -74,5 +80,31 @@ static class Checks {
             var offscreen=new System.Drawing.Point(-11000,-11000);
             return badge.Present(offscreen,0) && note.Present(offscreen,0);
         }
+    }
+}
+
+partial class VoiceControl {
+    // Drive actual shortcut lifecycle without opening a microphone or network.
+    bool TestOverlap(){
+        int captures=0;
+        var first=new TaskCompletionSource<string>();
+        var second=new TaskCompletionSource<string>();
+        fakeCapture=()=>{captures++;return Task.FromResult(true);};
+        fakeResult=t=>captures==1?first.Task:second.Task;
+        trialKey="offline-test-only";
+        BeginSession(Handle);Release(300);
+        if(current==null || !current.audio.Stop.WaitOne(0))return false;
+        BeginSession(Handle);
+        if(captures!=2 || pending.Count!=2 || pressed==null || pressed.audio.Stop.WaitOne(0))return false;
+        Release(350);
+        second.SetResult("second phrase");
+        Application.DoEvents();
+        if(page.Text.Contains("second"))return false;
+        first.SetResult("First phrase");
+        for(int i=0;i<50 && current!=null;i++){Application.DoEvents();System.Threading.Thread.Sleep(5);}
+        if(current!=null || page.Text!="First phrase second phrase")return false;
+        BeginSession(Handle);Abort();
+        fakeResult=null;fakeCapture=null;trialKey="";page.Text="";
+        return pending.Count==0 && !timer.Enabled;
     }
 }

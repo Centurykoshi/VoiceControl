@@ -7,7 +7,7 @@ class LiveWriter {
     string written="";
     bool paused;
     string previous="";
-    public bool StabilizeDrafts;
+    public bool StabilizeDrafts,Separate;
     // Line breaks must never become an Enter/submit key in a chat editor.
     static string Inline(string text){
         return System.Text.RegularExpressions.Regex.Replace(text,@"[\r\n\t\u2028\u2029]+"," ").Trim();
@@ -42,6 +42,7 @@ class LiveWriter {
             if(i==next.Length)i=0;
         }
         string old=written.Substring(i),tail=next.Substring(i);
+        if(written.Length==0 && Separate && ",.;:!?।".IndexOf(tail[0])<0)tail=" "+tail;
         if(!edit(old,tail)){paused=true;return false;}
         written=next;return true;
     }

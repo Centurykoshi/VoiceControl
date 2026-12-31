@@ -98,7 +98,11 @@ class Speech {
     public volatile bool Fallback,Writing;
     static readonly HttpClient http=new HttpClient{Timeout=TimeSpan.FromSeconds(30)};
     const string Host="generativelanguage.googleapis.com";
-    public Task Capture(){
+    public async Task CaptureAfter(Task closed){
+        try{await closed.ConfigureAwait(false);}catch{ /* previous owner reports its own error */ }
+        if(!Stop.WaitOne(0))await Capture().ConfigureAwait(false);
+    }
+    Task Capture(){
         return Task.Run(delegate{
             try{
                 using(var m=new Mic())m.Record(Stop,delegate(byte[] frame){
@@ -127,7 +131,7 @@ class Speech {
         }
     }
     internal volatile bool ending;
-    public LiveWriter Writer;
+    public volatile LiveWriter Writer;
     public volatile string Transcript="";
 
     public volatile bool Touched;
@@ -139,7 +143,7 @@ class Speech {
         Writing=Writer.Draft(text);
     }
     internal async Task<string> Receive(WebSocket ws,CancellationToken ct){
-        string result="";
+        string result="",completed="";
         while(true){
             var msg=await Read(ws,ct);
             if(!msg.ContainsKey("serverContent"))continue;
@@ -147,14 +151,18 @@ class Speech {
             if(c.ContainsKey("inputTranscription") && c["inputTranscription"].ContainsKey("text")){
                 string t=c["inputTranscription"]["text"];
                 if(!String.IsNullOrWhiteSpace(t)){
-                    result=t.Trim();
+                    result=LiveWriter.Join(completed,t.Trim());
                     Publish(result,ct);
                 }
             }else if(c.ContainsKey("interimInputTranscription") && c["interimInputTranscription"].ContainsKey("text")){
                 string t=c["interimInputTranscription"]["text"];
                 if(!String.IsNullOrWhiteSpace(t))Publish(LiveWriter.Join(result,t),ct);
             }
-            if(ending && result.Length>0 && ((c.ContainsKey("turnComplete") && c["turnComplete"]) || (c.ContainsKey("generationComplete") && c["generationComplete"])))return result.ToString().Trim();
+            if((c.ContainsKey("turnComplete") && c["turnComplete"]) || (c.ContainsKey("generationComplete") && c["generationComplete"])){
+                if(ending && result.Length>0)return result.Trim();
+                // A model turn may end at a pause. Only ending the audio stream ends dictation.
+                completed=result;
+            }
         }
     }
     async Task<string> Live(string key){

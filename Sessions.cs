@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+// A shortcut press owns its own microphone, destination snapshot and ordered output slot.
+sealed class Take {
+    public readonly Speech audio=new Speech();
+    public readonly TaskCompletionSource<bool> done=new TaskCompletionSource<bool>();
+    public Task capture;
+    public Task<Target> destination;
+    public Target target;
+    public string key,result="";
+    public bool panel,mirror,live,started,inserted;
+    public Rectangle area;
+    public IntPtr window;
+    public Take previous;
+    public bool Continues(Take prior){
+        return prior!=null && prior.window==window && prior.inserted &&
+            (panel ? prior.panel : target!=null && target.SameAs(prior.target));
+    }
+    public async Task WaitForTurn(){
+        if(previous!=null)await previous.done.Task;
+    }
+}
+
+partial class VoiceControl {
+    Func<Task> fakeCapture;
+    Func<Take,Task<string>> fakeResult;
+    readonly List<Take> pending=new List<Take>();
+    Take current {get{return pending.Count==0?null:pending[pending.Count-1];}}
+    Take pressed;
+    Task micClosed=Task.FromResult(true);
+    void BeginSession(IntPtr win){
+        if(pressed!=null || quitting)return;
+        bool local=win==Handle;
+        if(local && !ValidKey(trialKey)){status.Text="Enter a valid Gemini API key.";return;}
+        if(!local && key=="")return;
+        var take=new Take{panel=local,window=win,key=local?trialKey:key,live=local?live.enabledLive:liveSaved,
+            mirror=local || (Visible && WindowState!=FormWindowState.Minimized),
+            area=Screen.FromHandle(win).WorkingArea,previous=current};
+        // Wait only for waveInClose, never for the previous network response.
+        take.capture=fakeCapture!=null?fakeCapture():take.audio.CaptureAfter(micClosed);
+        micClosed=take.capture;
+        if(!local)take.destination=Task.Run(()=>Target.Get(win));
+        pressed=take;pending.Add(take);
+        status.Text="Audio goes to Google. Esc stops dictation.";
+        timer.Start();
+    }
+    void TickSession(){
+        if(pressed!=null && !pressed.started && clock.ElapsedMilliseconds>=175)StartProcessing(pressed);
+        var t=current;
+        if(t==null || !t.started)return;
+        var audio=t.audio;
+        if(t.mirror && !audio.Cancel.IsCancellationRequested && audio.Transcript.Length>0){
+            string prefix=t.panel && t.previous!=null && t.previous.panel?
+                (t.previous.result.Length>0?t.previous.result:t.previous.audio.Transcript):"";
+            page.Text=LiveWriter.Join(prefix,audio.Transcript);
+        }
+        page.finishing=audio.Stop.WaitOne(0);
+        badge.level=page.finishing?0:audio.Peak;
+        double power=Speech.Meter(badge.level);
+        page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
+        badge.state=page.finishing?"Finishing…":audio.Touched?"Paused":"Listening";
+    }
+    void Release(long elapsed,bool keyboard=true){
+        var t=pressed;pressed=null;
+        if(t==null)return;
+        t.audio.Stop.Set();
+        if(t.started)return;
+        if(elapsed<175){
+            t.audio.Cancel.Cancel();
+            pending.Remove(t);Cleanup(t.audio,t.capture);
+            t.done.TrySetResult(false);
+            if(current==null){timer.Stop();page.recording=false;badge.Fade();}
+            if(keyboard && heldKey==20){keybd_event(20,0,0,UIntPtr.Zero);keybd_event(20,0,2,UIntPtr.Zero);}
+        }else StartProcessing(t);
+    }
+    void Abort(){
+        pressed=null;
+        foreach(var t in pending.ToArray()){
+            t.audio.Cancel.Cancel();t.audio.Stop.Set();
+            if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
+        }
+        if(current==null)timer.Stop();
+        page.recording=false;badge.Fade();
+    }
+    void Report(Take t,string text){
+        if(quitting || IsDisposed || t.audio.Cancel.IsCancellationRequested)return;
+        status.Text=text;
+        if(!t.panel)notice.Slide(text,t.area);
+    }
+    async Task<string> Transcribe(Take t){
+        if(!t.panel){
+            if(await Task.WhenAny(t.destination,Task.Delay(1800))!=t.destination || t.destination.Result==null){
+                t.audio.Stop.Set();
+                throw new IOException("Click inside an editable, non-password field first.");
+            }
+            t.target=t.destination.Result;
+        }
+        t.audio.Cancel.Token.ThrowIfCancellationRequested();
+        return await Task.Run(()=>t.audio.Run(t.key,t.capture,t.live));
+    }
+    async void StartProcessing(Take t){
+        t.started=true;
+        var session=t.audio;
+        if(t.mirror){
+            if(!t.panel || t.previous==null || !t.previous.panel)page.Text="";
+            page.recording=true;page.energy=0;page.finishing=false;
+        }
+        if(!t.panel){badge.state="Listening";badge.Rise(t.area);}else badge.Fade();
+        // Run recognition concurrently. Only the oldest unresolved take may type.
+        var resultTask=fakeResult!=null?fakeResult(t):Transcribe(t);
+        await t.WaitForTurn();
+        try{
+            if(!t.panel && !session.Cancel.IsCancellationRequested){
+                if(t.target==null)await Task.WhenAny(t.destination,resultTask);
+                if(t.destination.Status==TaskStatus.RanToCompletion)t.target=t.destination.Result;
+                var target=t.target;
+                if(target!=null){
+                    session.Writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
+                        target.Insert(old,text,session.Cancel.Token)){
+                        StabilizeDrafts=target.Browser,Separate=t.Continues(t.previous)};
+                }
+            }
+            string result=await resultTask;
+            if(session.Cancel.IsCancellationRequested)return;
+            if(String.IsNullOrWhiteSpace(result)){
+                Report(t,session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Hold the shortcut until you finish speaking.");
+                return;
+            }
+            if(t.panel && t.Continues(t.previous))result=LiveWriter.Join(t.previous.result,result);
+            t.result=result;
+            if(t.mirror && (t==current || !current.started || current.audio.Transcript.Length==0))page.Text=result;
+            if(t.panel){t.inserted=true;return;}
+            t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && session.Writer!=null && session.Writer.Update(result));
+            if(!t.inserted && !session.Cancel.IsCancellationRequested){
+                page.Text=result;Report(t,"Insertion paused. Right-click the transcript to copy it.");
+            }
+        }catch(OperationCanceledException){Report(t,"Gemini timed out.");}
+        catch(IOException e){Report(t,e.Message);}
+        catch{Report(t,"Could not transcribe. Check the connection and Gemini key.");}
+        finally{
+            if(pressed==t)pressed=null;
+            pending.Remove(t);
+            if(current==null && !quitting){timer.Stop();page.recording=false;badge.Fade();}
+            session.Stop.Set();Cleanup(session,t.capture);
+            t.key=null;t.previous=null;
+            t.done.TrySetResult(t.inserted);
+        }
+    }
+}

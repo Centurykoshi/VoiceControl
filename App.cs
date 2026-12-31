@@ -23,6 +23,7 @@ class Target {
     IntPtr window;
     int[] id;
     public bool Browser;
+    public bool SameAs(Target other){return other!=null && window==other.window && id.SequenceEqual(other.id);}
     static bool IsBrowser(int pid,string framework){
         if(framework=="Chrome" || framework=="Mozilla")return true;
         try{
@@ -113,7 +114,7 @@ partial class VoiceControl:Form {
     int mouseButton,heldMouse;
     TextBox secret=new KeyField();
     Transcript page { get{return sky.page;} }
-    bool panelOnly,mirror;
+
     Soft forget,live;
     bool liveSaved=true;
     int previewKey=20,heldKey;
@@ -134,9 +135,9 @@ partial class VoiceControl:Form {
     Timer timer=new Timer{Interval=40};
     string key="";
     int vk=20;
-    bool held,quitting,started;
-    Speech current;
-    Task recording;Task<Target> destination;
+    bool held,quitting;
+
+
     Stopwatch clock=new Stopwatch();
     Surface sky=new Surface();
     [DllImport("user32")] static extern bool ReleaseCapture();
@@ -300,7 +301,7 @@ partial class VoiceControl:Form {
                 return (IntPtr)1;
             }
             if(msg==(IntPtr)0x20B && button==mouseButton && mouseButton!=0 && key.Length>0 &&
-                    !held && heldMouse==0 && current==null){
+                    !held && heldMouse==0){
                 heldMouse=button;var win=Target.GetForegroundWindow();clock.Restart();
                 BeginInvoke((Action)(()=>BeginSession(win)));
                 return (IntPtr)1;
@@ -313,13 +314,14 @@ partial class VoiceControl:Form {
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             if(k==27 && current!=null && !up){Abort();return (IntPtr)1;}
-            if(current!=null && !panelOnly && k!=vk && !up && k!=27)current.Touched=true;
+            if(current!=null && k!=vk && k!=previewKey && !up && k!=27)
+                foreach(var t in pending)if(!t.panel)t.audio.Touched=true;
             bool local=Target.GetForegroundWindow()==Handle;
             if(local && !held && k==previewKey && trialKey.Length==0 && !up)
                 BeginInvoke((Action)(()=>status.Text="Paste your Gemini API key to try dictation."));
             bool matches=held?k==heldKey:(k==(local?previewKey:vk) && (local?trialKey.Length>0:key.Length>0));
             if(matches){
-                if(!up && !held && heldMouse==0 && current==null){
+                if(!up && !held && heldMouse==0){
                     held=true;heldKey=k;var win=Target.GetForegroundWindow();clock.Restart();
                     BeginInvoke((Action)(()=>BeginSession(win)));
                 }else if(up && held){
@@ -330,92 +332,6 @@ partial class VoiceControl:Form {
             }
         }
         return CallNextHookEx(hook,code,msg,p);
-    }
-    string sessionKey;
-    bool sessionLive;
-    Rectangle recordingArea;
-    void BeginSession(IntPtr win){
-        if(current!=null)return;
-        panelOnly=win==Handle;
-        if(panelOnly && !ValidKey(trialKey)){status.Text="Enter a valid Gemini API key.";return;}
-        if(!panelOnly && key=="")return;
-        sessionKey=panelOnly?trialKey:key;
-        sessionLive=panelOnly?live.enabledLive:liveSaved;
-        recordingArea=Screen.FromHandle(win).WorkingArea;
-        status.Text="Audio goes to Google. Esc stops dictation.";
-        mirror=panelOnly || (Visible && WindowState!=FormWindowState.Minimized);
-        current=new Speech();started=false;recording=current.Capture();
-        destination=panelOnly?null:Task.Run(()=>Target.Get(win));
-        timer.Start();
-    }
-    void TickSession(){
-        if(current==null)return;
-        if(!started && clock.ElapsedMilliseconds>=175)StartProcessing();
-        if(started && current!=null){
-            if(mirror && !current.Cancel.IsCancellationRequested && current.Transcript.Length>0)
-                page.Text=current.Transcript;
-            page.finishing=current.Stop.WaitOne(0);
-            badge.level=page.finishing?0:current.Peak;
-            double power=Speech.Meter(badge.level);
-            page.energy+=(power>page.energy?.5:.16)*(power-page.energy);
-            badge.state=current.Stop.WaitOne(0)?"Finishing…":current.Touched?"Paused":"Listening";
-
-        }
-    }
-    void Release(long elapsed,bool keyboard=true){
-        if(current==null)return;
-        current.Stop.Set();
-        if(elapsed<175 && !started){
-            Abort();
-            if(keyboard && heldKey==20){keybd_event(20,0,0,UIntPtr.Zero);keybd_event(20,0,2,UIntPtr.Zero);}
-        } else if(!started)StartProcessing();
-    }
-    void Abort(){
-        if(current==null)return;
-        current.Cancel.Cancel();current.Stop.Set();
-        if(!started)StartProcessing();
-    }
-    void Report(string t){
-        if(quitting || IsDisposed)return;
-        status.Text=t;
-        if(!panelOnly)notice.Slide(t,recordingArea);
-    }
-    async void StartProcessing(){
-        started=true;var session=current;
-        try{
-            if(session.Cancel.IsCancellationRequested)return;
-            var area=recordingArea;
-            
-            if(!panelOnly){badge.state="Checking field…";badge.Rise(area);}
-            if(!panelOnly && (await Task.WhenAny(destination,Task.Delay(1800))!=destination || destination.Result==null)){
-                if(!session.Cancel.IsCancellationRequested)Report("Click inside an editable, non-password field first.");
-                return;
-            }
-            session.Cancel.Token.ThrowIfCancellationRequested();
-            if(mirror){page.Text="";page.recording=true;page.energy=0;page.finishing=false;}
-            if(!panelOnly){
-                var target=destination.Result;
-                session.Writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested && target.Insert(old,text,session.Cancel.Token)){StabilizeDrafts=target.Browser};
-            }
-            string result=await Task.Run(()=>session.Run(sessionKey,recording,sessionLive));
-            if(session.Cancel.IsCancellationRequested)return;
-            if(String.IsNullOrWhiteSpace(result)){
-                Report(session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Hold the shortcut until you finish speaking.");
-                return;
-            }
-            if(mirror){page.Text=result;mirror=false;}
-            if(panelOnly)return;
-            bool ok=await Task.Run(()=>!session.Cancel.IsCancellationRequested && session.Writer.Update(result));
-            if(session.Cancel.IsCancellationRequested)return;
-            if(!ok){page.Text=result;Report("Insertion paused. Right-click the transcript to copy it.");}
-        }catch(OperationCanceledException){if(!session.Cancel.IsCancellationRequested)Report("Gemini timed out.");}
-        catch(IOException e){if(!session.Cancel.IsCancellationRequested)Report(e.Message);}
-        catch{if(!session.Cancel.IsCancellationRequested)Report("Could not transcribe. Check the connection and Gemini key.");}
-        finally{
-            timer.Stop();page.recording=false;badge.Fade();session.Stop.Set();
-            Cleanup(session,recording);
-            sessionKey=null;current=null;
-        }
     }
     static async void Cleanup(Speech session,Task task){try{await task;}catch{} session.Stop.Dispose();session.Cancel.Dispose();}
     [STAThread] static int Main(string[] args){
@@ -436,6 +352,8 @@ partial class VoiceControl:Form {
                 if(count!=4 || field!="Hello world!" || !sim.Writer.Update("Hello world!") || count!=4)return 8;
                 if(!sim.Writer.Update("Hello world! Again.") || field!="Hello world! Again.")return 9;
                 sim.Writer.Pause();if(sim.Writer.Update("Test"))return 10;
+                var paused=new Speech();
+                if(paused.Receive(new FakeStream{pause=true,resume=()=>paused.ending=true},System.Threading.CancellationToken.None).Result!="Hello world!")return 27;
                 var standalone=new Speech{ending=true};
                 if(standalone.Receive(new FakeStream(),System.Threading.CancellationToken.None).Result!="Hello world!" || standalone.Transcript!="Hello world!")return 17;
                 var b=Speech.Wave(new byte[32000]);
@@ -453,6 +371,8 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(!f.CheckTransitions())return 13;
+                    f.timer.Tick+=(s,e)=>f.TickSession();
+                    if(!f.TestOverlap())return 26;
                     if(f.ClientSize.Width<800 || f.ClientSize.Height!=684 || f.sky.Canvas.Left!=448 || !f.live.enabledLive)return 19;
                     f.UpdateLive(false);if(f.live.enabledLive)return 20;
                     f.UpdateLive(true);
