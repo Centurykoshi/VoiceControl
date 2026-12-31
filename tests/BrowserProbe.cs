@@ -43,7 +43,7 @@ class BrowserProbe {
                 Console.WriteLine("Browser probe passed: native focus snapshot on custom editor");
                 var target=Target.Get(win);
                 if(target==null){Console.WriteLine("Browser probe: target rejected");return 2;}
-                var w=new LiveWriter((old,text)=>target.Insert(old,text,CancellationToken.None)){StabilizeDrafts=target.Browser};
+                var w=new LiveWriter((old,text)=>target.TypeWords(old,text,CancellationToken.None)){StabilizeDrafts=target.Browser};
                 if(!w.Draft("Hello"))return 3;
                 Thread.Sleep(300);
                 if(!w.Draft("Hello word"))return 4;
@@ -73,7 +73,7 @@ class BrowserProbe {
                         Console.WriteLine("Browser probe passed: verified text in local contenteditable DOM");
                         var resumed=Target.Get(win);
                         if(resumed==null || !resumed.SameAs(target))return 9;
-                        var next=new LiveWriter((old,text)=>resumed.Insert(old,text,CancellationToken.None)){Separate=true};
+                        var next=new LiveWriter((old,text)=>resumed.TypeWords(old,text,CancellationToken.None)){Separate=true};
                         if(!next.Update("Next phrase."))return 10;
                         for(int k=0;k<30;k++){
                             Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);

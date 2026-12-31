@@ -105,6 +105,11 @@ partial class Target {
         }
         return 0;
     }
+    public bool TypeWords(string old,string text,System.Threading.CancellationToken ct,Func<bool> interrupted=null){
+        if(FinalOnly || old.Length>0 || !SystemInformation.IsMenuAnimationEnabled || !SingleLine(text))
+            return Insert(old,text,ct,interrupted);
+        return Typing.Send(text,part=>Insert("",part,ct,interrupted),ct);
+    }
     public bool Insert(string old,string t,System.Threading.CancellationToken ct,Func<bool> interrupted=null){
         if(!SingleLine(t) || (FinalOnly && old.Length!=0))return false;
         // Revalidate focus between bounded sends for long final transcripts.

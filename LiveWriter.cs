@@ -8,7 +8,7 @@ class LiveWriter {
     volatile bool paused;
     public bool Blocked {get{return paused;}}
     string previous="";
-    public bool StabilizeDrafts,Separate;
+    public bool StabilizeDrafts,Separate,DeferRevisions;
     // Line breaks must never become an Enter/submit key in a chat editor.
     static string Inline(string text){
         return System.Text.RegularExpressions.Regex.Replace(text,@"[\r\n\t\u2028\u2029]+"," ").Trim();
@@ -33,6 +33,8 @@ class LiveWriter {
         // Revisions to an earlier word must not block all subsequent words.
         // Never shorten a draft to an incomplete observation.
         if(end<=written.Length)return true;
+        // Avoid selecting and rewriting older words for a tentative guess.
+        if(DeferRevisions && !next.StartsWith(written,StringComparison.Ordinal))return true;
         return Update(next.Substring(0,end));
     }
     public LiveWriter(Func<string,string,bool> apply){edit=apply;}

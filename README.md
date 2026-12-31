@@ -1,5 +1,11 @@
 # Voice Control
 
+### v0.9.9 test build
+
+New words appear in short, paced bursts. Revisions wait for confirmed text before selecting a previously typed span. Clipboard writes still require the Copy button or menu. Standard external fields receive a single line to avoid triggering Enter. Password fields keep their separate local path and art apps keep final-only insertion.
+
+Regular live dictation sends only this take’s newly transcribed text to Gemini Flash-Lite for one extra formatting pass (up to 6,000 characters, 1.8-second timeout). This can use more quota. A changed word sequence or failed response falls back to the original. The formatting instructions are in [Formatting.cs](Formatting.cs). The download below is the previous stable version.
+
 A small, portable Windows dictation tool. Hold a shortcut while speaking or press once to start and again to finish. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
 **[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.8/VoiceControl.exe)** · **v0.9.8** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.8)

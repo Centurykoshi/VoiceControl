@@ -17,7 +17,7 @@ sealed class Transcript : IDisposable {
     readonly System.Diagnostics.Stopwatch changeMode=new System.Diagnostics.Stopwatch();
     string lastLabel="";
     readonly System.Diagnostics.Stopwatch reveal=new System.Diagnostics.Stopwatch();
-    int changed;
+    int changed,shown;
     public bool choosing;public string chord="";
     public Action Actions;
     public int elapsedSeconds;
@@ -40,7 +40,11 @@ sealed class Transcript : IDisposable {
             if(this.value==value)return;
             changed=0;
             while(changed<value.Length && changed<this.value.Length && this.value[changed]==value[changed])changed++;
-            while(changed>0 && changed<value.Length && !Char.IsWhiteSpace(value[changed-1]))changed--;
+            // A revised prefix must never replay the rest of a long sentence.
+            int shared=changed;
+            if(shared==this.value.Length)changed=Math.Min(shared,shown);
+            else changed=value.Length;
+            shown=changed;
             if(value.Length==0 || !recording)follow=true;
             this.value=value;measuredWidth=0;
             if(Actions!=null)Actions();
@@ -128,22 +132,19 @@ sealed class Transcript : IDisposable {
         var saved=g.Save();
         g.SetClip(new Rectangle(cx-width/2,y,width,visible+2),CombineMode.Intersect);
         var rect=new RectangleF(cx-width/2,y-offset,width,height+6);
-        double phase=Motion.Smooth(reveal.Elapsed.TotalMilliseconds/145);
+        double ms=reveal.Elapsed.TotalMilliseconds;
+        double phase=Motion.Smooth(ms/230);
         bool animate=!empty && reveal.IsRunning && phase<1 && changed<caption.Length &&
             caption.Length<3000 && System.Windows.Forms.SystemInformation.IsMenuAnimationEnabled;
         using(var ink=new SolidBrush(Art.C(empty?0xc4c3ce:0xf3f3f6))){
-            if(!animate)g.DrawString(caption,font,ink,rect,format);
-            else using(var layout=(StringFormat)format.Clone()){
-                // Fade just the changed words without replaying the entire sentence.
-                layout.SetMeasurableCharacterRanges(new[]{new CharacterRange(changed,caption.Length-changed)});
-                using(var tail=g.MeasureCharacterRanges(caption,font,rect,layout)[0]){
-                    var before=g.Save();
-                    g.ExcludeClip(tail);g.DrawString(caption,font,ink,rect,format);
-                    g.Restore(before);
-                    g.SetClip(tail,CombineMode.Intersect);
-                    ink.Color=Color.FromArgb((int)(80+175*phase),ink.Color);
-                    g.DrawString(caption,font,ink,rect,format);
-                }
+            if(!animate){
+                shown=value.Length;
+                g.DrawString(caption,font,ink,rect,format);
+            }else{
+                int end=changed, count=1+(int)(ms/34);
+                for(int i=0;i<count && end<caption.Length;i++)end=Typing.Next(caption,end);
+                shown=end;
+                g.DrawString(caption.Substring(0,end),font,ink,rect,format);
             }
         }
         g.Restore(saved);

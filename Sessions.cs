@@ -170,8 +170,8 @@ partial class VoiceControl {
                 var target=t.target;
                 if(target!=null){
                     var writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
-                        target.Insert(old,text,session.Cancel.Token,()=>session.Touched)){
-                        StabilizeDrafts=true,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
+                        target.TypeWords(old,text,session.Cancel.Token,()=>session.Touched)){
+                        DeferRevisions=true,StabilizeDrafts=true,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
                     if(target.FinalOnly)finalWriter=writer;
                     else session.Attach(writer);
                 }
@@ -193,7 +193,7 @@ partial class VoiceControl {
                 else{
                     recovered=result;
                     if(current==t)page.Text=result;
-                    Report(t,"Could not finish typing. Right-click the tray icon to review the transcript.");
+                    Report(t,session.Touched?"Typing paused after a manual edit. Review the transcript in the tray.":"Could not verify the text field. Review the transcript in the tray.");
                 }
             }
         }catch(OperationCanceledException){RecoverDraft(t);Report(t,t.target!=null && t.target.Password?"Local Windows dictation timed out.":"Gemini timed out.");}

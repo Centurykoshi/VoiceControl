@@ -101,7 +101,20 @@ static class Checks {
         go.Set();
         return speech.FlushEdits().Wait(2000) && field=="One two three";
     }
+    static bool CheckFormatting(){
+        if(Speech.CheckedFormat("hello नमस्ते","Hello, नमस्ते!")!="Hello, नमस्ते!")return false;
+        if(Speech.CheckedFormat("do not send","Do send.")!="do not send")return false;
+        if(Speech.CheckedFormat("3.14","314")!="3.14")return false;
+        if(Speech.CheckedFormat("File.ts","file.TS")!="File.ts")return false;
+        string value="";int calls=0;
+        if(!Typing.Send("This is ठीक है",s=>{value+=s;calls++;return true;},CancellationToken.None)
+            || value!="This is ठीक है" || calls<2)return false;
+        var w=new LiveWriter((old,next)=>{value=next;return true;}){StabilizeDrafts=true,DeferRevisions=true};
+        if(!w.Update("first") || !w.Draft("First new word","First new words") || value!="first")return false;
+        return w.Update("First new word.") && value=="First new word.";
+    }
     public static bool Drafts(){
+        if(!CheckFormatting())return false;
         string editor="";
         int writes=0;
         var active=new Speech();
