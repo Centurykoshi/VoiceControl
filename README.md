@@ -1,23 +1,25 @@
 # Voice Control
 
-Hold a key to dictate into a Windows text field. With live typing enabled, words appear as you speak.
+Hold a shortcut and speak. Words appear automatically in the focused Windows text field. A small microphone-responsive waveform appears at the bottom center of the screen. There is no separate dictation box.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.5.2/VoiceControl.exe)** · [v0.5.2 release and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.5.2) · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
+**[Download the Windows x64 preview](https://github.com/Centurykoshi/VoiceControl/raw/refs/heads/preview/space-orb/VoiceControl.exe)** · v0.6.0 preview · Portable, unsigned · Windows 10 or 11 with .NET Framework 4.8
 
 ![Voice Control settings](docs/voice-control.png)
+
+![Bottom-center recording indicator](docs/indicator.png)
 
 ## Get started
 
 1. Quit any earlier copy of Voice Control or Murmur from the system tray.
-2. Run `VoiceControl.exe`. Enter your Gemini API key and choose **Save & hide**. Existing Murmur settings carry over automatically.
+2. Run `VoiceControl.exe`. Enter your Gemini API key and choose **Save & hide**. Hold the eye icon to check the key. Existing Murmur keys and keyboard shortcuts carry over automatically. Live typing is always on in this preview.
 3. Click an editable field in Notepad. Hold **Caps Lock** while you speak, then release to finish. Wait for the indicator to disappear before starting again.
 4. Click the waveform tray icon to reopen settings. Right-click it to quit.
 
-Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 instead, which replaces the selected key's normal action. Press **Esc** to stop dictation. Already inserted words remain in the field. Each recording is limited to two minutes.
+Tap Caps Lock briefly to toggle capitalization. You can bind F1 through F24 instead, which replaces the selected key's normal action. You can also assign Mouse 4 or Mouse 5 as a secondary shortcut. The selected side button replaces its usual action during dictation. Press **Esc** to stop dictation. Already inserted words remain in the field. Each recording is limited to two minutes.
 
 ## How it works
 
-Voice Control uses the Windows default microphone and Gemini Transcribe Live 1. Turn off live typing to use Gemini 3.1 Flash-Lite after release. If streaming fails, Voice Control may send the recording to Flash-Lite again.
+Voice Control uses the Windows default microphone and Gemini Transcribe Live 1. If streaming fails, Voice Control may send the recording to Gemini 3.1 Flash-Lite after release.
 
 Windows UI Automation identifies editable fields. If you type, change focus, or the editor cannot verify a correction, insertion may pause. Check the settings window for a recovery transcript before starting another recording. Some editors and elevated windows may ignore simulated typing. Avoid dictating sensitive information. Password fields identified by Windows are excluded.
 
@@ -41,10 +43,8 @@ Exit code 0 means the offline tests passed. They simulate Gemini responses, tran
 
 ## Verify the included executable
 
-Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding. The included v0.5.2 binary has this SHA-256 digest.
+Run `Get-FileHash .\VoiceControl.exe -Algorithm SHA256` before rebuilding and compare the result with [the preview checksum](docs/preview-sha256.txt).
 
-```
-A8911FF0B8C09B946D8DF190413D3CA40CC05C41DD420704669C59204055922A
-```
+## Design
 
-
+The animated orb and starfield are drawn in native Windows code. Motion references include [Agent Orb Button](https://www.framer.com/marketplace/components/agent-orb-button/) and [Gravity Particles](https://www.framer.com/marketplace/components/gravity-particles/). The app requires no browser or Framer runtime.
