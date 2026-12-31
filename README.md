@@ -2,15 +2,25 @@
 
 A small, portable Windows dictation tool. Hold a shortcut, speak, then release. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.2/VoiceControl.exe)** · **v0.9.2** · 234,496 bytes (229 KiB) · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.2)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.3/VoiceControl.exe)** · **v0.9.3** · 238,080 bytes (232.5 KiB) · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.3)
 
-[Verified immutable build mirror](https://github.com/Centurykoshi/VoiceControl/raw/ce7c4d2f97b359d015d12ba1fa4289d78ed1ba7e/VoiceControl.exe)
+[Verified immutable build mirror](https://github.com/Centurykoshi/VoiceControl/raw/68249d37e3fc3548e37b79727a7b5eabacba03ef/VoiceControl.exe)
 
 Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
 ![Voice Control settings](docs/voice-control.png)
 
-## What's new in v0.9.2
+## What's new in v0.9.3
+
+**Launch with Windows** starts Voice Control quietly in the system tray when you sign in. It's off by default.
+
+1. Put `VoiceControl.exe` in the folder where you plan to keep it.
+2. Open **Voice settings** and turn on **Launch with Windows** below **Live typing**. The switch takes effect immediately for your Windows account.
+3. Turn it off in the same place to stop automatic launch. **Quit** closes the current session and keeps your startup preference.
+
+If you move or rename the executable, switch startup off before moving it and back on from the new location. Windows startup policies can also prevent launch. Starting the app does not start recording.
+
+### Dictation improvements from v0.9.2
 
 - **Longer dictation.** Hold the shortcut through pauses and release after your last word. The two-minute cutoff is gone.
 - **Fewer interruptions.** Pressing a modifier or volume key alone no longer marks the text as manually edited. Notices from earlier holds wait until recording finishes.
@@ -102,11 +112,11 @@ $test.ExitCode
 
 The build uses the Windows .NET Framework C# compiler and system libraries. It verifies the executable's icon and enforces an 8 MB executable-size limit. The optional installed System.Speech component is loaded only for the local masked-field path.
 
-The [v0.9.2 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53004596231) run the offline suite on the release executable and compile the source. Tests cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
+The [v0.9.3 Windows checks](https://github.com/Centurykoshi/VoiceControl/actions/runs/53005466127) run the offline suite on the release executable and compile the source. They also test registration and removal in an isolated registry key and check that startup mode runs without a visible main window. Tests cover a simulated 182-second hold, pauses, delayed results, mixed Hindi and English transcripts, overlapping holds, cancellation, credential focus and local audio cleanup. These tests do not measure recognition accuracy with a physical microphone or a live Gemini key.
 
 ## Verify the download
 
-Before running or rebuilding the v0.9.2 executable:
+Before running or rebuilding the v0.9.3 executable:
 
 ```powershell
 Get-FileHash .\VoiceControl.exe -Algorithm SHA256
@@ -115,7 +125,7 @@ Get-FileHash .\VoiceControl.exe -Algorithm SHA256
 Expected SHA-256:
 
 ```
-E367AC9CA0481ED437DAC42F462E3A1D64AAB73E16EEED05E6F25A04803EF115
+17EB64EF6D917484342B78D42B86873144047AA38390773FFC0E3973D3DA4EE8
 ```
 
-See the [checked-in checksum](docs/preview-sha256.txt). The verified Windows build is [pinned to commit ce7c4d2](https://github.com/Centurykoshi/VoiceControl/commit/ce7c4d2f97b359d015d12ba1fa4289d78ed1ba7e), with the Windows icon checked in the actual executable.
+See the [checked-in checksum](docs/preview-sha256.txt). The verified Windows build is [pinned to commit 68249d3](https://github.com/Centurykoshi/VoiceControl/commit/68249d37e3fc3548e37b79727a7b5eabacba03ef), with the Windows icon checked in the actual executable.
