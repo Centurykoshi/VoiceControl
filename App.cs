@@ -343,7 +343,7 @@ partial class VoiceControl:Form {
         }
         SetupVoiceModes();
         Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
-        Btn("Smart Focus",76,sky.Height-53,115,35,1,EditFocus).AccessibleName="Smart Focus";
+        Btn("Smart Focus",76,sky.Height-53,115,35,8,EditFocus).AccessibleName="Smart Focus";
         saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
             Location=new Point(192,sky.Height-54),Size=new Size(153,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
         sky.Controls.Add(saveState);

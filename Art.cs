@@ -101,7 +101,7 @@ class Soft:Button{
                 g.DrawEllipse(eye,13,13,6,6);
             }
         }else if(style==3){
-            int fill=Mix(0x50505b,0x91e5c5,position);
+            int fill=Mix(0x50505b,0xe1dcff,position);
             Art.Box(g,6,6,36,20,10,fill,fill,Mix(fill,0xffffff,highlight));
             using(var b=new SolidBrush(Art.C(Mix(0xdddddf,0x191722,position))))
                 g.FillEllipse(b,(float)(9+16*position),9,14,14);
@@ -118,13 +118,13 @@ class Soft:Button{
             var rect=ClientRectangle;
             if(style==8 || style==9 || style==10){
                 bool selected=style==8;
-                int ink=selected?0xf6f4ff:style==9?0xa9a9ba:0xa2e3ce;
+                int ink=selected?0xf6f4ff:style==9?0xa9a9ba:0xd3cbf2;
                 using(var font=new Font(selected?"Segoe UI Semibold":"Segoe UI",12,GraphicsUnit.Pixel)){
                     int w=Math.Min(Width-18,TextRenderer.MeasureText(Text,font,Size.Empty,TextFormatFlags.NoPadding).Width);
                     var box=style==10?new Rectangle(2,0,Width-17,Height):ClientRectangle;
                     var flags=TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
                     TextRenderer.DrawText(g,Text,font,box,Art.C(Mix(ink,0xffffff,highlight)),flags|(style==10?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter));
-                    using(var pen=new Pen(Art.C(selected?0x90eacb:0xaaa4c1),1.4f)){
+                    using(var pen=new Pen(Art.C(selected?0xd8ceff:0xaaa4c1),1.4f)){
                         if(style==10)g.DrawLines(pen,new[]{new Point(w+9,Height/2-1),new Point(w+12,Height/2+2),new Point(w+15,Height/2-1)});
                         else if(selected)g.DrawLine(pen,(Width-w)/2,Height-4,(Width+w)/2,Height-4);
                     }
@@ -134,7 +134,7 @@ class Soft:Button{
             }
             if(style==1){
                 int inset=down?4:2-(int)Math.Round(highlight);
-                int a=Mix(0x9ce2c6,0xffffff,highlight),b=0x85dcbf;
+                int a=Mix(0xf3f2f6,0xffffff,highlight),b=0xe6e5eb;
                 Art.Box(g,inset,inset,Width-2*inset-1,Height-2*inset-1,7,a,b,a);
                 rect.Width-=22;
                 using(var pen=new Pen(Art.C(0x17171b),1.6f))

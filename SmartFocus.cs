@@ -163,7 +163,7 @@ sealed class FocusFrame : Form {
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PhysicalToLogicalPointForPerMonitorDPI(IntPtr hwnd,ref Point point);
     internal FocusFrame(Rectangle box,int ms){
         FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
-        StartPosition=FormStartPosition.Manual;BackColor=Art.C(0x18bd9e);
+        StartPosition=FormStartPosition.Manual;BackColor=Art.C(0xb6a5ff);
         Point a=box.Location,b=new Point(box.Right,box.Bottom);
         if(PhysicalToLogicalPointForPerMonitorDPI(Handle,ref a) && PhysicalToLogicalPointForPerMonitorDPI(Handle,ref b))
             box=Rectangle.FromLTRB(a.X,a.Y,b.X,b.Y);
