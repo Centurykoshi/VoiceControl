@@ -1,5 +1,6 @@
 // Windows CI only. Exercise the product against an isolated, local rich-text editor.
 using System;
+using Forms=System.Windows.Forms;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -11,7 +12,48 @@ class BrowserProbe {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern int GetWindowText(IntPtr hwnd,StringBuilder title,int length);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int pid);
+    static int DesktopProbe(string token){
+        using(var child=Process.Start(typeof(BrowserProbe).Assembly.Location,"fixture "+token)){
+            try{
+                for(int i=0;i<60;i++){
+                    Thread.Sleep(150);
+                    var win=Target.GetForegroundWindow();
+                    var title=new StringBuilder(512);GetWindowText(win,title,512);
+                    if(title.ToString()!=token)continue;
+                    var settings=new System.Collections.Generic.Dictionary<string,FocusRule>{{"*",new FocusRule()}};
+                    var target=Target.Resolve(win,new System.Drawing.Point(-5000,-5000),settings,()=>false,()=>true);
+                    if(target==null || target.Password || target.ReviewOnly)return 51;
+                    if(!target.Insert("","Desktop test",CancellationToken.None))return 53;
+                    for(int n=0;n<30;n++){
+                        Thread.Sleep(50);title.Clear();GetWindowText(win,title,512);
+                        if(title.ToString()==token+" verified"){
+                            Console.WriteLine("Desktop probe passed in separate Windows process");
+                            return 0;
+                        }
+                    }
+                    return 54;
+                }
+                return 55;
+            }finally{if(!child.HasExited)child.Kill();}
+        }
+    }
     [MTAThread] static int Main(string[] args){
+        if(args.Length>0 && args[0]=="desktop")return DesktopProbe(Guid.NewGuid().ToString("N"));
+        if(args.Length>0 && args[0]=="fixture"){
+            var thread=new Thread(()=>{
+                var form=new Forms.Form();
+                var start=new Forms.Button{Text="Start",TabIndex=0};
+                var editor=new Forms.TextBox{Name="editor",Top=90,Width=220,AccessibleName="Write a message"};
+                editor.TextChanged+=(sender,e)=>{if(editor.Text=="Desktop test")form.Text=args[1]+" verified";};
+                form.Controls.Add(start);
+                form.Controls.Add(new Forms.TextBox{Top=32,AccessibleName="Search messages"});
+                form.Controls.Add(new Forms.TextBox{Top=60,AccessibleName="Compose message",ReadOnly=true});
+                form.Controls.Add(editor);
+                form.Shown+=(sender,e)=>{form.Activate();start.Focus();form.Text=args[1];};
+                Forms.Application.Run(form);
+            });
+            thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();return 0;
+        }
         string token="VoiceControlTest"+Guid.NewGuid().ToString("N");
         string temp=Path.Combine(Path.GetTempPath(),token);
         Directory.CreateDirectory(temp);

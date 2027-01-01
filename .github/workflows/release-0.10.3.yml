@@ -48,6 +48,8 @@ jobs:
           $f="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
           & "$f\csc.exe" /codepage:65001 /nologo /optimize+ /win32icon:VoiceControl.ico /platform:x64 /target:exe /main:BrowserProbe /out:BrowserProbe.exe /r:System.Web.Extensions.dll /r:System.Net.Http.dll /r:System.Security.dll "/r:$f\WPF\UIAutomationClient.dll" "/r:$f\WPF\UIAutomationTypes.dll" "/r:$f\WPF\WindowsBase.dll" *.cs .\tests\BrowserProbe.cs
           if ($LASTEXITCODE -ne 0) {throw "Browser fixture compile failed"}
+          .\BrowserProbe.exe desktop
+          if ($LASTEXITCODE -ne 0) {throw "Desktop probe failed with exit code $LASTEXITCODE"}
           .\BrowserProbe.exe
           if ($LASTEXITCODE -ne 0) {throw "Browser probe failed with exit code $LASTEXITCODE"}
           .\BrowserProbe.exe chrome
