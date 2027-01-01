@@ -123,13 +123,12 @@ partial class Target {
         probe.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,
             System.Windows.Automation.Text.TextUnit.Character,-old.Length);
         if(VisibleSuffix(probe.GetText(-1))!=old)return false;
-        var keys=new Input[2+old.Length*2];
-        keys[0]=new Input{type=1,keyCode=16};
-        for(int n=0;n<old.Length;n++){
-            keys[1+n*2]=new Input{type=1,keyCode=37,flags=1};
-            keys[2+n*2]=new Input{type=1,keyCode=37,flags=3};
-        }
-        keys[keys.Length-1]=new Input{type=1,keyCode=16,flags=2};
+        if(VisibleSuffix(pattern.DocumentRange.GetText(-1))!=old)return false;
+        var keys=new Input[4];
+        keys[0]=new Input{type=1,keyCode=17};
+        keys[1]=new Input{type=1,keyCode=65};
+        keys[2]=new Input{type=1,keyCode=65,flags=2};
+        keys[3]=new Input{type=1,keyCode=17,flags=2};
         if(!SameAs(Get(window)) || ModifiersDown() || ct.IsCancellationRequested ||
             (interrupted!=null && interrupted()) || window!=GetForegroundWindow())return false;
         if(SendInput((uint)keys.Length,keys,40)!=keys.Length)return false;
