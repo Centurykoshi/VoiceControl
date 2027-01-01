@@ -105,6 +105,10 @@ partial class Target {
         }
         return 0;
     }
+    // Chromium can expose nonbreaking spaces for spaces inserted into contenteditable.
+    string VisibleSuffix(string value){
+        return Browser && value!=null?value.Replace('\u00A0',' '):value;
+    }
     public bool Insert(string old,string t,System.Threading.CancellationToken ct,Func<bool> interrupted=null){
         if(!SingleLine(t) || (FinalOnly && old.Length!=0))return false;
         // Revalidate focus between bounded sends for long final transcripts.
@@ -142,7 +146,7 @@ partial class Target {
                 // Chromium may expose the previous caret briefly after SendInput.
                 // Only retry reads: never send a second insertion or select an unverified range.
                 bool verified=false;
-                for(int attempt=0;attempt<7;attempt++){
+                for(int attempt=0;attempt<10;attempt++){
                     if(attempt>0 && ct.WaitHandle.WaitOne(24))return false;
                     if(ct.IsCancellationRequested || window!=GetForegroundWindow())return false;
                     var focus=AutomationElement.FocusedElement;
@@ -151,16 +155,16 @@ partial class Target {
                     var sel=pattern.GetSelection();
                     if(sel.Length!=1 || sel[0].GetText(1)!="")return false;
                     var range=sel[0].Clone();
-                    if(SuffixUnits(old,n=>{
+                    if(SuffixUnits(VisibleSuffix(old),n=>{
                         range=sel[0].Clone();
                         range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,System.Windows.Automation.Text.TextUnit.Character,-n);
-                        return range.GetText(-1);
+                        return VisibleSuffix(range.GetText(-1));
                     })==0)continue;
                     if(ct.IsCancellationRequested || window!=GetForegroundWindow() || (interrupted!=null && interrupted()))return false;
                     range.Select();
-                    for(int checkIndex=0;checkIndex<6;checkIndex++){
+                    for(int checkIndex=0;checkIndex<10;checkIndex++){
                         var check=pattern.GetSelection();
-                        if(check.Length==1 && check[0].GetText(-1)==old){verified=true;break;}
+                        if(check.Length==1 && VisibleSuffix(check[0].GetText(-1))==VisibleSuffix(old)){verified=true;break;}
                         if(ct.WaitHandle.WaitOne(18))return false;
                     }
                     break;

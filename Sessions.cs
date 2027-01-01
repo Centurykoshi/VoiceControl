@@ -154,6 +154,7 @@ partial class VoiceControl {
                 throw new IOException("No clear target. Click a text field and try again.");
             }
             t.target=t.destination.Result;
+            if(t.target.ReviewOnly)status.Text="Multiple fields. Transcript only.";
             if(t.target.HighlightMs>0 && !t.target.Highlight.IsEmpty &&
                Target.GetForegroundWindow()==t.window && !t.audio.Cancel.IsCancellationRequested){
                 try{new FocusFrame(t.target.Highlight,t.target.HighlightMs).Show();}catch{}
@@ -185,7 +186,7 @@ partial class VoiceControl {
                 if(t.target==null)await Task.WhenAny(t.destination,resultTask);
                 if(t.destination.Status==TaskStatus.RanToCompletion)t.target=t.destination.Result;
                 var target=t.target;
-                if(target!=null){
+                if(target!=null && !target.ReviewOnly){
                     var writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
                         target.Insert(old,text,session.Cancel.Token,()=>session.Touched)){
                         StabilizeDrafts=true,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
@@ -208,6 +209,12 @@ partial class VoiceControl {
             if(t.panel)t.result=result;
             if(t.mirror && (t==current || !current.started || current.audio.Transcript.Length==0))page.Text=result;
             if(t.panel){t.inserted=true;return;}
+            if(t.target!=null && t.target.ReviewOnly){
+                recovered=result;
+                if(current==t)page.Text=result;
+                Report(t,"Multiple fields. Review the transcript from the tray.");
+                return;
+            }
             var output=finalWriter ?? session.Writer;
             t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && output!=null && output.Update(result));
             if(!t.inserted && !session.Cancel.IsCancellationRequested){

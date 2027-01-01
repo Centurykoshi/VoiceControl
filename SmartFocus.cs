@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 
 public sealed class FocusRule {
     public int Mode=0, Pointer=60, Radius=550, Margin=12, Flash=350;
-    public bool Respect=true, Main=true, Chat=true, AvoidBar=true, AvoidSide=true, Outline=true;
+    public bool Review=true, Respect=true, Main=true, Chat=true, AvoidBar=true, AvoidSide=true, Outline=true;
     public string Prefer="", Ignore="";
     internal static bool Check(){
         var r=new FocusRule();
@@ -51,6 +51,7 @@ partial class Target {
         Point result;
         return GetPhysicalCursorPos(out result)?result:Cursor.Position;
     }
+    public bool ReviewOnly;
     public Rectangle Highlight;
     public int HighlightMs;
     static bool Writable(AutomationElement el){
@@ -129,7 +130,11 @@ partial class Target {
                     else if(score>second)second=score;
                 }catch(ElementNotAvailableException){}catch(InvalidOperationException){}
             }
-            if(winner==null || (rule.Mode==0 && best<0) || !rule.Clear(best,second))return null;
+            if(winner==null || (rule.Mode==0 && best<0))return null;
+            if(!rule.Clear(best,second)){
+                if(!rule.Review || stop() || win!=GetForegroundWindow() || !AutomationElement.FocusedElement.GetRuntimeId().SequenceEqual(startId))return null;
+                return new Target{window=win,id=new int[0],ReviewOnly=true};
+            }
             int[] id=winner.GetRuntimeId();
             if(stop() || win!=GetForegroundWindow() || !AutomationElement.FocusedElement.GetRuntimeId().SequenceEqual(startId))return null;
             if(!id.SequenceEqual(startId)){

@@ -82,7 +82,19 @@ class BrowserProbe {
                 if(!title.ToString().StartsWith(token+" Hello, welcome back"))return 32;
                 Console.WriteLine("Browser probe passed: resumed draft visible before release");
                 if(!w.Update("Hello world!")){
-                    Console.WriteLine("Browser probe: immediate draft revision was rejected");return 6;
+                    Console.WriteLine("Browser probe: immediate draft revision was rejected");
+                    if(win==Target.GetForegroundWindow() && target.SameAs(Target.Get(win))){
+                        var probe=(TextPattern)AutomationElement.FocusedElement.GetCurrentPattern(TextPattern.Pattern);
+                        var ranges=probe.GetSelection();
+                        Console.WriteLine("Fixture ranges {0}, editor length {1}",ranges.Length,probe.DocumentRange.GetText(-1).Length);
+                        if(ranges.Length==1){
+                            var range=ranges[0].Clone();
+                            Console.WriteLine("Fixture selection length "+range.GetText(-1).Length);
+                            range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,System.Windows.Automation.Text.TextUnit.Character,-19);
+                            Console.WriteLine("Fixture matching suffix "+(range.GetText(-1)=="Hello, welcome back"));
+                        }
+                    }else Console.WriteLine("Fixture lost focus");
+                    return 6;
                 }
                 for(int j=0;j<20;j++){
                     Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);

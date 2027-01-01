@@ -2,21 +2,35 @@
 
 A small, portable Windows dictation tool. Hold a shortcut while speaking or press once to start and again to finish. Voice Control can place words into the focused text field as you speak, or insert the completed phrase after you finish.
 
-**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/VoiceControl.exe)** · **v0.9.11** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.9.11)
+**[Download VoiceControl.exe for Windows x64](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.10.0/VoiceControl.exe)** · **v0.10.0** · [Release notes and checksum](https://github.com/Centurykoshi/VoiceControl/releases/tag/v0.10.0)
 
-[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/SHA256SUMS.txt)
+[Download SHA256SUMS.txt](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.10.0/SHA256SUMS.txt)
 
 Use the release download above. The executable in the source tree is an older preview.
 
 Portable, unsigned executable for Windows 10 or 11 (64-bit), with .NET Framework 4.8. No installer, account or application server is required. Regular cloud dictation needs your own Gemini API key and an internet connection.
 
-![Voice Control with Natural and Smart in the title bar](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/settings.png)
+![Voice Control with Natural and Smart in the title bar](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.10.0/settings.png)
+
+## Smart Focus in v0.10.0
+
+Open **Smart Focus** in the lower left of Settings or from the tray. Choose a profile and select **Save changes**. Add a process name such as `chrome.exe`, `brave.exe`, `msedge.exe` or `firefox.exe` to give that app a separate copy of the current global rules. Remove the profile to follow global rules again. Profiles apply to the whole executable, including all its tabs.
+
+![Smart Focus preferences](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.10.0/focus.png)
+
+- **Smart** uses visible, writable controls in the foreground window. By default, a field with a caret wins. Otherwise chat labels, the main document and mouse proximity help choose a target. For a browser that automatically focuses a search bar, turn off **Keep the focused field** in its profile.
+- **Nearest** uses the distance from the pointer to each field's edge. Turn off **Keep the focused field** to let proximity override the current caret.
+- **Manual** uses the existing caret only. Photoshop and Clip Studio Paint still need their Text tool and a caret in an active text layer.
+- Pointer radius sets the reach of the proximity bonus in Smart and the maximum distance in Nearest. A higher minimum lead requires greater separation between the top two candidates. Labels match text or automation IDs, case-insensitively. A skip keyword excludes a field from automatic discovery. It does not block explicit manual focus.
+- When two candidates score too closely, the default is to finish ordinary dictation into the review panel without typing. Turn off **Keep transcript** to stop instead. If no writable field is available, click a field and try again.
+- The outline briefly shows the confirmed target. Moving the pointer does not change it. If keyboard focus moves, typing stops. Voice Control never presses Enter to send your message.
+- Target discovery happens locally only when dictation starts. It reads Windows accessibility properties without screenshots or an extension. Browser, site and language differences affect detection. If a site does not expose a writable field, click the field first. Audio for ordinary dictation still uses the configured Gemini service.
 
 ## What's new in v0.9.11
 
 Click **Natural** or **Smart** at the top of the window. The underline shows the selected mode. It saves automatically and takes effect on your next recording. Your transcript stays visible.
 
-[View the compact window](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/compact.png)
+[View the compact window](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.10.0/compact.png)
 
 - **Natural** keeps repetitions, false starts and filler words. This is the default on new installations. Each confirmed phrase is added to the previous ones. Try this first for long, mixed Hindi and English dictation.
 - **Smart** lets Gemini clean up filler words, punctuation and grammar. Existing installations keep Smart on upgrade. Gemini can revise earlier words in the same session. If it changes something you wanted to keep, choose **Review before rewrite** from the tray to see the most recent saved snapshot in the panel. This replaces the panel text, leaves the original app alone and is available only until you quit.
@@ -96,7 +110,7 @@ If you move or rename the executable, switch startup off before moving it and ba
 - **Local masked-field recognition:** For password fields Windows can identify, use the installed Windows desktop speech recognizer rather than sending their audio to Gemini. This mode is final-only, with no automatic cloud fallback.
 - **Custom art-editor mode:** Photoshop and Clip Studio Paint text layers have a final-only compatibility path that rechecks the foreground window and native focus.
 
-![Live dictation preview](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.9.11/dictation.png)
+![Live dictation preview](https://github.com/Centurykoshi/VoiceControl/releases/download/v0.10.0/dictation.png)
 
 ![Listening indicator](docs/listening.png) ![Speech activity indicator](docs/indicator.png)
 
@@ -174,7 +188,7 @@ The [v0.9.11 Windows checks](https://github.com/Centurykoshi/VoiceControl/action
 
 ## Verify the download
 
-Before running the v0.9.11 executable:
+Before running the v0.10.0 executable:
 
 ```powershell
 Get-FileHash .\VoiceControl.exe -Algorithm SHA256

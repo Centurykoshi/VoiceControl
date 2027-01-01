@@ -14,7 +14,7 @@ sealed class FocusSettings : Form {
     Button[] modes=new Button[3];
     Label description,error;
     NumericUpDown pointer,radius,margin,flash;
-    CheckBox respect,main,chat,bar,side,outline;
+    CheckBox review,respect,main,chat,bar,side,outline;
     int mode;
     T Put<T>(T control,int x,int y,int w,int h) where T:Control {
         control.SetBounds(x,y,w,h);Controls.Add(control);return control;
@@ -49,19 +49,19 @@ sealed class FocusSettings : Form {
             "Chooses the closest eligible field inside the pointer radius.",
             "Only types where you have already placed the caret."}[mode];
         foreach(Control c in new Control[]{pointer,main,chat,side,prefer})c.Enabled=mode==0;
-        foreach(Control c in new Control[]{respect,bar,radius,margin,ignore})c.Enabled=mode!=2;
+        foreach(Control c in new Control[]{respect,bar,radius,margin,ignore,review})c.Enabled=mode!=2;
         flash.Enabled=outline.Checked;
     }
     void ReadRule(){
         var r=Rules[key];
         pointer.Value=r.Pointer;radius.Value=r.Radius;margin.Value=r.Margin;flash.Value=r.Flash;
-        respect.Checked=r.Respect;main.Checked=r.Main;chat.Checked=r.Chat;side.Checked=r.AvoidSide;
+        review.Checked=r.Review;respect.Checked=r.Respect;main.Checked=r.Main;chat.Checked=r.Chat;side.Checked=r.AvoidSide;
         bar.Checked=r.AvoidBar;outline.Checked=r.Outline;prefer.Text=r.Prefer;ignore.Text=r.Ignore;
         remove.Enabled=key!="*";error.Text="";Pick(r.Mode);
     }
     void Store(){
         Rules[key]=new FocusRule{Mode=mode,Pointer=(int)pointer.Value,Radius=(int)radius.Value,Margin=(int)margin.Value,
-            Flash=(int)flash.Value,Respect=respect.Checked,Main=main.Checked,Chat=chat.Checked,AvoidSide=side.Checked,
+            Flash=(int)flash.Value,Review=review.Checked,Respect=respect.Checked,Main=main.Checked,Chat=chat.Checked,AvoidSide=side.Checked,
             AvoidBar=bar.Checked,Outline=outline.Checked,Prefer=prefer.Text.Trim(),Ignore=ignore.Text.Trim()};
     }
     void ListApps(){
@@ -112,7 +112,7 @@ sealed class FocusSettings : Form {
         Caption("Skip field labels",324,377,270,true);
         prefer=Input("Preferred labels",24,404,274);ignore=Input("Excluded labels",324,404,274);
         Caption("Separate keywords with commas. App profiles use names like chrome.exe.",24,434,578);
-        Caption("If two fields score too closely, click one and try again.",24,457,574);
+        review=Option("Keep transcript when two fields score too closely",24,457);review.Width=570;
         error=Caption("",24,483,574);error.ForeColor=Art.C(0xa04525);
         ActionButton("Reset profile",24,513,125,()=>{Rules[key]=new FocusRule();ReadRule();});
         CancelButton=ActionButton("Cancel",374,513,90,()=>DialogResult=DialogResult.Cancel);
