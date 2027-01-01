@@ -108,7 +108,16 @@ partial class Target {
         var r=el.Current.BoundingRectangle;
         return r.IsEmpty ? Rectangle.Empty : Rectangle.FromLTRB((int)r.Left,(int)r.Top,(int)r.Right,(int)r.Bottom);
     }
+    internal bool DeferDraft;
     static Target Mark(Target t,AutomationElement el,FocusRule rule){
+        // An editor can accept input without exposing a safe way to revise it.
+        if(t!=null && !t.Password && el!=null && t.nativeFocus==IntPtr.Zero){
+            try{
+                object pattern;
+                t.DeferDraft=!el.TryGetCurrentPattern(TextPattern.Pattern,out pattern) ||
+                    ((TextPattern)pattern).SupportedTextSelection==SupportedTextSelection.None;
+            }catch{t.DeferDraft=true;}
+        }
         if(t!=null && !t.Password && rule.Outline && el!=null && t.nativeFocus==IntPtr.Zero){
             try{t.Highlight=BoxOf(el);t.HighlightMs=rule.Flash;}catch{}
         }
@@ -175,6 +184,8 @@ partial class Target {
                     double dy=Math.Max(0,Math.Max(box.Top-cursor.Y,cursor.Y-box.Bottom));
                     double score=rule.Score(Math.Sqrt(dx*dx+dy*dy),(doc || !browser) && !side,chat,bar,side,
                         FocusRule.Matches(label,rule.Prefer),a.HasKeyboardFocus);
+                    if(rule.Mode==0 && rule.Chat && app=="chatgpt" && !side && !search && !bar &&
+                        String.Equals(a.AutomationId,"prompt-textarea",StringComparison.OrdinalIgnoreCase))score+=40;
                     if(score>best){second=best;best=score;winner=field;}
                     else if(score>second)second=score;
                 }catch(ElementNotAvailableException){}catch(InvalidOperationException){}
@@ -194,10 +205,11 @@ partial class Target {
                 if(winner.Current.IsPassword || winner.Current.IsOffscreen || !Writable(winner) || stop() || win!=GetForegroundWindow())return null;
                 winner.SetFocus();
             }
-            for(int retry=0;retry<16 && !stop() && win==GetForegroundWindow();retry++){
+            for(int retry=0;retry<26 && !stop() && win==GetForegroundWindow();retry++){
                 var actual=Get(win);
                 if(actual!=null && !actual.Password && actual.id.SequenceEqual(id))return Mark(actual,winner,rule);
-                Thread.Sleep(20);
+                if(actual!=null && (actual.Password || !actual.id.SequenceEqual(startId)))return null;
+                Thread.Sleep(25);
             }
         }catch{}
         return null;

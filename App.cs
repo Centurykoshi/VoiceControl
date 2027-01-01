@@ -368,7 +368,7 @@ partial class VoiceControl:Form {
         Btn("Audio",179,sky.Height-53,64,35,8,EditAudio).AccessibleName="Microphone settings";
         Btn("Smart Focus",72,sky.Height-53,104,35,8,EditFocus).AccessibleName="Smart Focus";
         saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
-            Location=new Point(246,sky.Height-54),Size=new Size(103,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
+            Location=new Point(246,sky.Height-54),Size=new Size(103,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Auto-save on"};
         sky.Controls.Add(saveState);
         persistTimer.Tick+=(s,e)=>SavePending();
         Disposed+=(s,e)=>persistTimer.Dispose();
@@ -480,10 +480,14 @@ partial class VoiceControl:Form {
         if(!quitting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideSoft();return;}
         held=false;heldMouse=0;SavePending();Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();notice.Dispose();base.OnFormClosing(e);
     }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
         if(code>=0 && msg==(IntPtr)0x201 && current!=null && (Marshal.ReadInt32(p,12)&1)==0){
             var active=Target.GetForegroundWindow();
-            foreach(var t in pending)if(!t.panel && t.window==active)t.audio.Touched=true;
+            var hit=WindowFromPoint(new Point(Marshal.ReadInt32(p),Marshal.ReadInt32(p,4)));
+            if(GetAncestor(hit,2)==active)
+                foreach(var t in pending)if(!t.panel && t.window==active)t.audio.Touched=true;
         }
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
         if(!editingFocus && code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){

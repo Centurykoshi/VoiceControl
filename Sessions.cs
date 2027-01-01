@@ -34,6 +34,12 @@ partial class VoiceControl {
     Func<Take,Task<string>> fakeResult;
     readonly List<Take> pending=new List<Take>();
     Take current {get{return pending.Count==0?null:pending[pending.Count-1];}}
+    void RemoveTake(Take t){
+        pending.Remove(t);
+        if(current==null && mouseButton==0 && mouseHook!=IntPtr.Zero){
+            UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;
+        }
+    }
     Take pressed;
     string recovered="",deferredNotice="";
     Rectangle deferredArea;
@@ -74,6 +80,8 @@ partial class VoiceControl {
                 ()=>take.started));
         }
         pressed=take;pending.Add(take);
+        if(!local && mouseHook==IntPtr.Zero && mouseCallback!=null)
+            mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
         notice.Dismiss();
         status.Text="Audio goes to Google. Esc cancels dictation.";
         timer.Start();
@@ -108,7 +116,7 @@ partial class VoiceControl {
         double power=Speech.Meter(badge.level);
         page.energy+=(power>page.energy?.38:.20)*(power-page.energy);
         bool blocked=audio.Touched || (audio.Writer!=null && audio.Writer.Blocked);
-        bool onRelease=!t.live || audio.Fallback || (t.target!=null && t.target.FinalOnly);
+        bool onRelease=!t.live || audio.Fallback || (t.target!=null && (t.target.FinalOnly || t.target.DeferDraft));
         page.mode=blocked?"Recording":audio.Reconnecting?"Reconnecting":onRelease?(t.toggle?"On stop":"On release"):audio.Transcript.Length>0?"Live typing":"Listening";
         badge.state=page.finishing?"Finishing…":page.mode;
     }
@@ -120,7 +128,7 @@ partial class VoiceControl {
         if(t.started)return;
         if(elapsed<175){
             t.audio.Cancel.Cancel();
-            pending.Remove(t);Cleanup(t.audio,t.capture);
+            RemoveTake(t);Cleanup(t.audio,t.capture);
             t.done.TrySetResult(false);
             if(current==null){timer.Stop();page.recording=false;badge.Fade();}
             if(keyboard && heldKey==20){keybd_event(20,0,0,UIntPtr.Zero);keybd_event(20,0,2,UIntPtr.Zero);}
@@ -132,7 +140,7 @@ partial class VoiceControl {
         if(t==null || !t.panel)return;
         EndPress();
         t.audio.Cancel.Cancel();t.audio.Stop.Set();
-        if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
+        if(!t.started){RemoveTake(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
         if(lastPanel)BreakPhrase();
         if(current==null || current==t){page.recording=false;page.finishing=false;}
         if(current==null)timer.Stop();
@@ -142,7 +150,7 @@ partial class VoiceControl {
         BreakPhrase();EndPress();deferredNotice="";
         foreach(var t in pending.ToArray()){
             t.audio.Cancel.Cancel();t.audio.Stop.Set();
-            if(!t.started){pending.Remove(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
+            if(!t.started){RemoveTake(t);Cleanup(t.audio,t.capture);t.done.TrySetResult(false);}
         }
         if(current==null)timer.Stop();
         page.recording=false;badge.Fade();
@@ -204,7 +212,7 @@ partial class VoiceControl {
                         target.Insert(old,text,session.Cancel.Token,()=>session.Touched)){
                         StabilizeDrafts=true,SpaceAtCaret=()=>!target.Password &&
                             (t.Continues(t.previous)?target.NeedsSeparator(true):target.SameAs(t.recent) && target.NeedsSeparator(t.quickResume))};
-                    if(target.FinalOnly)finalWriter=writer;
+                    if(target.FinalOnly || target.DeferDraft)finalWriter=writer;
                     else session.Attach(writer);
                 }
             }
@@ -263,7 +271,7 @@ partial class VoiceControl {
             if(pressed==t)EndPress();
             if(t.idleStop && t.inserted && current==t)Report(t,"Microphone off after 30 seconds of silence.");
             else if(t.toggle && t.inserted && current==t && !session.Partial && !session.EchoFallback)status.Text="Dictation complete.";
-            pending.Remove(t);
+            RemoveTake(t);
             if(current==null && !quitting && deferredNotice.Length>0){
                 notice.Slide(deferredNotice,deferredArea);deferredNotice="";
             }
