@@ -169,7 +169,7 @@ partial class Target {
                     if(browser && !doc && !bar && !chat && !a.HasKeyboardFocus)continue;
                     if(!seen.Add(box.ToString()))continue;
                     bool search=FocusRule.Matches(label,"search,filter");
-                    if(FocusRule.Matches(label,"sidebar,side bar,side panel") ||
+                    if(FocusRule.Matches(label,"sidebar,side bar,side panel,search messages,search chats,search conversations") ||
                         (search && (box.Right<=viewport.Left+viewport.Width*.34 || box.Left>=viewport.Right-viewport.Width*.34)))side=true;
                     double dx=Math.Max(0,Math.Max(box.Left-cursor.X,cursor.X-box.Right));
                     double dy=Math.Max(0,Math.Max(box.Top-cursor.Y,cursor.Y-box.Bottom));

@@ -12,14 +12,21 @@ class BrowserProbe {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern int GetWindowText(IntPtr hwnd,StringBuilder title,int length);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int pid);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     static int DesktopProbe(string token){
-        using(var child=Process.Start(typeof(BrowserProbe).Assembly.Location,"fixture "+token)){
+        using(var child=Process.Start(new ProcessStartInfo(typeof(BrowserProbe).Assembly.Location,"fixture "+token){UseShellExecute=false,CreateNoWindow=true})){
             try{
                 for(int i=0;i<60;i++){
                     Thread.Sleep(150);
                     var win=Target.GetForegroundWindow();
                     var title=new StringBuilder(512);GetWindowText(win,title,512);
-                    if(title.ToString()!=token)continue;
+                    if(title.ToString()!=token){
+                        child.Refresh();
+                        if(child.HasExited)return 56;
+                        if(i%10==0)Console.WriteLine("Fixture ready={0}, foreground={1}",child.MainWindowTitle==token,child.MainWindowHandle==win);
+                        if(child.MainWindowTitle==token)SetForegroundWindow(child.MainWindowHandle);
+                        continue;
+                    }
                     var settings=new System.Collections.Generic.Dictionary<string,FocusRule>{{"*",new FocusRule()}};
                     var target=Target.Resolve(win,new System.Drawing.Point(-5000,-5000),settings,()=>false,()=>true);
                     if(target==null || target.Password || target.ReviewOnly)return 51;
@@ -41,7 +48,7 @@ class BrowserProbe {
         if(args.Length>0 && args[0]=="desktop")return DesktopProbe(Guid.NewGuid().ToString("N"));
         if(args.Length>0 && args[0]=="fixture"){
             var thread=new Thread(()=>{
-                var form=new Forms.Form();
+                var form=new Forms.Form{TopMost=true};
                 var start=new Forms.Button{Text="Start",TabIndex=0};
                 var editor=new Forms.TextBox{Name="editor",Top=90,Width=220,AccessibleName="Write a message"};
                 editor.TextChanged+=(sender,e)=>{if(editor.Text=="Desktop test")form.Text=args[1]+" verified";};
@@ -49,7 +56,7 @@ class BrowserProbe {
                 form.Controls.Add(new Forms.TextBox{Top=32,AccessibleName="Search messages"});
                 form.Controls.Add(new Forms.TextBox{Top=60,AccessibleName="Compose message",ReadOnly=true});
                 form.Controls.Add(editor);
-                form.Shown+=(sender,e)=>{form.Activate();start.Focus();form.Text=args[1];};
+                form.Shown+=(sender,e)=>{form.Text=args[1];form.Activate();SetForegroundWindow(form.Handle);start.Focus();};
                 Forms.Application.Run(form);
             });
             thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();return 0;
