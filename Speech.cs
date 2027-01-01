@@ -123,7 +123,19 @@ partial class Speech {
         if(!Stop.WaitOne(0))await Capture().ConfigureAwait(false);
         else queue.CompleteAdding();
     }
-    // Silence may split recognition turns, but never ends a held recording.
+    // Use the capture clock, independent of network delays and draft callbacks.
+    readonly System.Diagnostics.Stopwatch silenceClock=System.Diagnostics.Stopwatch.StartNew();
+    long lastVoice;
+    bool previousVoice;
+    internal long CaptureMilliseconds { get {return silenceClock.ElapsedMilliseconds;} }
+    internal void NoteActivity(bool active,long now){
+        // Each buffer is 20 ms. Ignore isolated clicks.
+        if(active && previousVoice)Interlocked.Exchange(ref lastVoice,now);
+        previousVoice=active;
+    }
+    internal bool SilentAt(long now){
+        return now-Interlocked.Read(ref lastVoice)>=30000;
+    }
     volatile int activity;
     volatile int lastConfirmed, resumeWatermark;
     // A late final delivered just after speech restarts may cover only
@@ -135,6 +147,7 @@ partial class Speech {
     volatile bool keepQueue=true;
     void Accept(byte[] frame){
         Peak=volume.Process(frame);
+        NoteActivity(volume.Active,CaptureMilliseconds);
         pcm.Write(frame,0,frame.Length);
         Spill();
         if(volume.Active){

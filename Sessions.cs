@@ -15,7 +15,7 @@ sealed class Take {
     public string key,result="",prefix="";
     public Target recent;
     public volatile bool started;
-    public bool panel,mirror,live,inserted,mouse,toggle;
+    public bool panel,mirror,live,inserted,mouse,toggle,idleStop;
     public Rectangle area;
     public IntPtr window;
     public Take previous;
@@ -75,7 +75,17 @@ partial class VoiceControl {
         status.Text="Audio goes to Google. Esc cancels dictation.";
         timer.Start();
     }
+    void FinishIfSilent(long now){
+        var take=pressed;
+        if(take==null || !take.started || take.audio.Stop.WaitOne(0) || !take.audio.SilentAt(now))return;
+        // Follow a normal release, including closing the microphone and
+        // committing the final phrase. Keep physical shortcut state until key-up.
+        take.idleStop=true;
+        Release(clock.ElapsedMilliseconds,false);
+        status.Text="Microphone off after 30 seconds of silence.";
+    }
     void TickSession(){
+        if(pressed!=null)FinishIfSilent(pressed.audio.CaptureMilliseconds);
         if(pressed!=null && !pressed.started && clock.ElapsedMilliseconds>=175)StartProcessing(pressed);
         var t=current;
         if(t==null || !t.started)return;
@@ -202,7 +212,7 @@ partial class VoiceControl {
             }
             if(session.Cancel.IsCancellationRequested)return;
             if(String.IsNullOrWhiteSpace(result)){
-                Report(t,session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Check your microphone and try again.");
+                Report(t,t.idleStop?"Microphone off after 30 seconds of silence.":session.Quiet?"Very low input. Check the default microphone and its level in Windows Sound settings.":"No speech recognized. Check your microphone and try again.");
                 return;
             }
             if(t.panel)result=LiveWriter.Append(t.Continues(t.previous)?t.previous.result:t.prefix,result);
@@ -235,7 +245,8 @@ partial class VoiceControl {
                 lastPanel=t.panel;lastTarget=t.target;sinceOutput.Restart();
             }
             if(pressed==t)EndPress();
-            if(t.toggle && t.inserted && current==t)status.Text="Dictation complete.";
+            if(t.idleStop && t.inserted && current==t)Report(t,"Microphone off after 30 seconds of silence.");
+            else if(t.toggle && t.inserted && current==t)status.Text="Dictation complete.";
             pending.Remove(t);
             if(current==null && !quitting && deferredNotice.Length>0){
                 notice.Slide(deferredNotice,deferredArea);deferredNotice="";

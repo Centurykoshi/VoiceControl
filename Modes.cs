@@ -95,7 +95,31 @@ partial class VoiceControl {
                 result.SetResult("Held");
                 for(int j=0;j<40 && current!=null;j++){Application.DoEvents();System.Threading.Thread.Sleep(5);}
             }
-            return captures==4 && current==null;
+            for(int i=0;i<2;i++){
+                keyToggle=i==0;RefreshModes();
+                result=new TaskCompletionSource<string>();
+                TriggerDown(Handle,false);
+                var take=pressed;
+                if(take==null)return false;
+                if(!take.started)StartProcessing(take);
+                long last=0;
+                if(i==1){
+                    take.audio.NoteActivity(true,17980);
+                    take.audio.NoteActivity(true,18000);
+                    take.audio.NoteActivity(false,18020);
+                    last=18000;
+                }
+                take.audio.NoteActivity(true,last+25000);
+                FinishIfSilent(last+29999);
+                if(pressed!=take || take.audio.Stop.WaitOne(0))return false;
+                FinishIfSilent(last+30000);
+                if(pressed!=null || !take.idleStop || !take.audio.Stop.WaitOne(0) || take.audio.Cancel.IsCancellationRequested)return false;
+                TriggerUp(false,50000,false);
+                result.SetResult("Final words");
+                for(int j=0;j<60 && current!=null;j++){Application.DoEvents();System.Threading.Thread.Sleep(5);}
+                if(!take.inserted || !take.result.EndsWith("Final words"))return false;
+            }
+            return captures==6 && current==null;
         }finally{
             Abort();fakeCapture=null;fakeResult=null;trialKey="";
             keyToggle=mouseToggle=false;RefreshModes();page.Text="";BreakPhrase();
