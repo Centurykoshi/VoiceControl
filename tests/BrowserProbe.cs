@@ -152,8 +152,9 @@ class BrowserProbe {
                         Console.WriteLine("Browser probe passed: verified text in local contenteditable DOM");
                         var resumed=Target.Get(win);
                         if(resumed==null || !resumed.SameAs(target))return 9;
-                        var next=new LiveWriter((old,text)=>resumed.Insert(old,text,CancellationToken.None)){SpaceAtCaret=()=>resumed.NeedsSeparator(false)};
-                        if(!next.Update("Next phrase."))return 10;
+                        int attempts=0;
+                        var next=new LiveWriter((old,text)=>++attempts>1 && resumed.Insert(old,text,CancellationToken.None)){SpaceAtCaret=()=>resumed.NeedsSeparator(false)};
+                        if(next.Update("Next") || !next.Blocked || !next.Finish("Next phrase.",()=>true,CancellationToken.None) || attempts!=2)return 10;
                         for(int k=0;k<30;k++){
                             Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);
                             if(title.ToString().StartsWith(token+" Hello world! Next phrase.")){

@@ -5,7 +5,17 @@ using System.Threading;
 class LiveWriter {
     readonly Func<string,string,bool> edit;
     string written="";
-    volatile bool paused;
+    volatile bool paused, stopped;
+    // A refused draft freezes live edits. A user interruption is permanent.
+    public bool Finish(string text,Func<bool> safe,CancellationToken ct){
+        for(int attempt=0;attempt<3;attempt++){
+            if(attempt>0 && ct.WaitHandle.WaitOne(attempt*100))return false;
+            if(stopped || ct.IsCancellationRequested || !safe())return false;
+            paused=false;
+            if(Update(text))return true;
+        }
+        return false;
+    }
     public bool Blocked {get{return paused;}}
     string previous="";
     public Func<bool> SpaceAtCaret;
@@ -55,7 +65,7 @@ class LiveWriter {
             (draft.Length==stem.Length || Char.IsWhiteSpace(draft[stem.Length]) || Char.IsPunctuation(draft[stem.Length])))return draft;
         return Append(confirmed,draft);
     }
-    public void Pause(){paused=true;}
+    public void Pause(){stopped=true;paused=true;}
     public bool Update(string next){
         next=Inline(next);
         if(paused || next.Length==0)return false;
@@ -69,7 +79,8 @@ class LiveWriter {
         }
         string old=written.Substring(i),tail=next.Substring(i);
         if(written.Length==0 && SpaceAtCaret!=null && SpaceAtCaret() && ",.;:!?।".IndexOf(tail[0])<0)tail=" "+tail;
-        if(!edit(old,tail)){paused=true;return false;}
+        try{if(!edit(old,tail)){paused=true;return false;}}
+        catch{Pause();return false;}
         written=next;return true;
     }
 }

@@ -24,9 +24,9 @@ class Mic : IDisposable {
     readonly List<IntPtr> buffers=new List<IntPtr>();
     const int Header=48, Size=640;
     static void Check(int r){if(r!=0)throw new IOException("Microphone unavailable. Check Windows microphone access.");}
-    public void Record(ManualResetEvent stop, Action<byte[]> emit){
+    public void Record(ManualResetEvent stop, Action<byte[]> emit,int device){
         Format f=new Format{code=1,channels=1,rate=16000,bytes=32000,align=2,bits=16};
-        Check(waveInOpen(out handle,-1,ref f,IntPtr.Zero,IntPtr.Zero,0));
+        Check(waveInOpen(out handle,device,ref f,IntPtr.Zero,IntPtr.Zero,0));
         for(int i=0;i<32;i++){
             IntPtr p=Marshal.AllocHGlobal(Header+Size);
             buffers.Add(p);
@@ -66,6 +66,7 @@ class Mic : IDisposable {
 // Smooth, bounded gain for quiet microphones. Never change the system input volume.
 sealed class VoiceLevel {
     double gain=1, floor=35;
+    public bool Boost=true;
     volatile int quietFrames;
     public bool Resumed;
     int hangover;
@@ -88,7 +89,7 @@ sealed class VoiceLevel {
         double target=!Active?1:Math.Min(4,6500.0/peak);
         gain=Math.Max(1,gain+(Math.Max(1,target)-gain)*(target<gain?.38:.13));
         double safe=peak==0?1:Math.Max(1,Math.Min(gain,30000.0/peak));
-        if(safe>1){
+        if(Boost && safe>1){
             for(int i=0;i+1<frame.Length;i+=2){
                 int sample=(int)Math.Round(BitConverter.ToInt16(frame,i)*safe);
                 frame[i]=(byte)sample;frame[i+1]=(byte)(sample>>8);
@@ -159,7 +160,7 @@ partial class Speech {
     Task Capture(){
         return Task.Run(delegate{
             try{
-                using(var m=new Mic())m.Record(Stop,Accept);
+                RecordInput();
             } finally {queue.CompleteAdding();}
         });
     }
@@ -512,11 +513,22 @@ partial class Speech {
         if(archived+pcm.Length<1600 || volume.Highest==0)return "";
         if(overflow){Fallback=true;text=null;}
         if(String.IsNullOrWhiteSpace(text)){
-            text=await Flash(key);
+            try{text=await Flash(key);}
+            catch(Exception ex){
+                Cancel.Token.ThrowIfCancellationRequested();
+                if(String.IsNullOrWhiteSpace(Transcript) || !(ex is IOException || ex is HttpRequestException || ex is TaskCanceledException))throw;
+                Partial=true;
+                text=Transcript;
+            }
             if((String.IsNullOrWhiteSpace(text) || text=="[SILENCE]") && Transcript.Length>0)
                 throw new IOException("No final transcript. Review the last draft in the tray.");
         }
-        return text=="[SILENCE]"?"":text;
+        if(text=="[SILENCE]")return "";
+        if(!Natural && !Partial && Options.Polish && !Touched && text!=null && text.Length>=12 && text.Length<=6000){
+            var better=await Polish(key,text).ConfigureAwait(false);
+            if(better!=text){Unpolished=text;text=better;}
+        }
+        return text;
     }
 }
 

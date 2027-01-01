@@ -151,15 +151,19 @@ partial class Target {
     string VisibleSuffix(string value){
         return Browser && value!=null?value.Replace('\u00A0',' '):value;
     }
+    internal bool Uncertain;
     public bool Insert(string old,string t,System.Threading.CancellationToken ct,Func<bool> interrupted=null){
-        if(!SingleLine(t) || (FinalOnly && old.Length!=0))return false;
+        if(Uncertain || !SingleLine(t) || (FinalOnly && old.Length!=0))return false;
         // Revalidate focus between bounded sends for long final transcripts.
         int batch=nativeFocus==IntPtr.Zero?4000:128;
         if(t.Length>batch){
             for(int start=0;start<t.Length;){
                 int end=Math.Min(t.Length,start+batch);
                 if(end<t.Length && Char.IsHighSurrogate(t[end-1]))end--;
-                if(!Insert(start==0?old:"",t.Substring(start,end-start),ct,interrupted))return false;
+                if(!Insert(start==0?old:"",t.Substring(start,end-start),ct,interrupted)){
+                    if(start>0)Uncertain=true;
+                    return false;
+                }
                 start=end;
                 if(nativeFocus!=IntPtr.Zero && start<t.Length && ct.WaitHandle.WaitOne(12))return false;
             }
@@ -180,6 +184,7 @@ partial class Target {
                 ct.WaitHandle.WaitOne(35))return false;
             now=Get(window);
         }
+        if(now!=null && !SameAs(now))Uncertain=true;
         if(!SameAs(now) || (interrupted!=null && interrupted()))return false;
         if(ModifiersDown())return false;
         if(old.Length>0){
@@ -195,7 +200,12 @@ partial class Target {
                     if(!focus.GetRuntimeId().SequenceEqual(id) || focus.Current.IsPassword)return false;
                     var pattern=(TextPattern)focus.GetCurrentPattern(TextPattern.Pattern);
                     var sel=pattern.GetSelection();
-                    if(sel.Length!=1 || !String.IsNullOrEmpty(sel[0].GetText(-1)))return false;
+                    if(sel.Length!=1)return false;
+                    var selected=VisibleSuffix(sel[0].GetText(-1));
+                    if(!String.IsNullOrEmpty(selected)){
+                        if(selected!=VisibleSuffix(old))return false;
+                        verified=true;break;
+                    }
                     var range=sel[0].Clone();
                     if(SuffixUnits(VisibleSuffix(old),n=>{
                         range=sel[0].Clone();
@@ -216,8 +226,11 @@ partial class Target {
                 if(!SameAs(now))return false;
             }catch{return false;}
         }
-        return !ct.IsCancellationRequested && (interrupted==null || !interrupted()) && !ModifiersDown() && window==GetForegroundWindow() &&
-            (nativeFocus==IntPtr.Zero || nativeFocus==FocusHandle(window)) && SendInput((uint)inputs.Length,inputs,40)==inputs.Length;
+        if(ct.IsCancellationRequested || (interrupted!=null && interrupted()) || ModifiersDown() ||
+            window!=GetForegroundWindow() || (nativeFocus!=IntPtr.Zero && nativeFocus!=FocusHandle(window)))return false;
+        uint sent=SendInput((uint)inputs.Length,inputs,40);
+        if(sent>0 && sent!=inputs.Length)Uncertain=true;
+        return sent==inputs.Length;
     }
 }
 
@@ -352,9 +365,10 @@ partial class VoiceControl:Form {
         }
         SetupVoiceModes();
         Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
-        Btn("Smart Focus",76,sky.Height-53,115,35,8,EditFocus).AccessibleName="Smart Focus";
+        Btn("Audio",179,sky.Height-53,64,35,8,EditAudio).AccessibleName="Microphone settings";
+        Btn("Smart Focus",72,sky.Height-53,104,35,8,EditFocus).AccessibleName="Smart Focus";
         saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
-            Location=new Point(192,sky.Height-54),Size=new Size(153,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
+            Location=new Point(246,sky.Height-54),Size=new Size(103,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
         sky.Controls.Add(saveState);
         persistTimer.Tick+=(s,e)=>SavePending();
         Disposed+=(s,e)=>persistTimer.Dispose();
@@ -403,8 +417,9 @@ partial class VoiceControl:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Icon=Icon;tray.Text="Voice Control";tray.Visible=true;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open();};
         var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x181818),ForeColor=Color.White,Renderer=new MenuPaint()};
-        LoadVoice();ShowVoiceMode();LoadFocus();
+        LoadVoice();ShowVoiceMode();LoadFocus();LoadAudio();
         menu.Items.Add("Settings",null,(s,e)=>Open());
+        menu.Items.Add("Microphone",null,(s,e)=>{Open();EditAudio();});
         menu.Items.Add("Smart Focus",null,(s,e)=>{Open();EditFocus();});
         var finish=menu.Items.Add("Stop dictation",null,(s,e)=>FinishToggle());
         var priorText=menu.Items.Add("Review before rewrite",null,(s,e)=>{if(current==null){page.Text=beforeRewrite;Open();}});
@@ -466,6 +481,10 @@ partial class VoiceControl:Form {
         held=false;heldMouse=0;SavePending();Abort();if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);tray.Dispose();badge.Dispose();notice.Dispose();base.OnFormClosing(e);
     }
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
+        if(code>=0 && msg==(IntPtr)0x201 && current!=null && (Marshal.ReadInt32(p,12)&1)==0){
+            var active=Target.GetForegroundWindow();
+            foreach(var t in pending)if(!t.panel && t.window==active)t.audio.Touched=true;
+        }
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
         if(!editingFocus && code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
             int button=Marshal.ReadInt32(p,8)>>16;
@@ -555,6 +574,7 @@ partial class VoiceControl:Form {
                 var standalone=new Speech();standalone.EndInput();
                 if(standalone.Receive(new FakeStream(), new System.Threading.CancellationTokenSource(4000).Token).Result!="Hello world!" || standalone.Transcript!="Hello world!")return 17;
                 if(!Speech.TestVoiceModes())return 91;
+                if(!RecoveryChecks.Run())return 101;
                 var b=Speech.Wave(new byte[32000]);
                 if(b.Length!=32044 || BitConverter.ToInt32(b,24)!=16000 || BitConverter.ToInt32(b,40)!=32000)return 2;
                 if(Target.SingleLine("a\nb")||!Target.SingleLine("नमस्ते 🌎")||Target.SingleLine("\t"))return 3;
@@ -606,7 +626,12 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(args.Contains("--preview")){
-                        using(var focus=new FocusSettings(f.profiles))
+                        using(var audio=new AudioSettings(new AudioPrefs()))
+                    using(var snap=new Bitmap(audio.Width,audio.Height)){
+                        audio.Show();audio.Refresh();audio.DrawToBitmap(snap,new Rectangle(Point.Empty,audio.Size));
+                        audio.Hide();snap.Save("audio.png");
+                    }
+                    using(var focus=new FocusSettings(f.profiles))
                         using(var shot=new Bitmap(focus.Width,focus.Height)){
                             focus.Show();
                             focus.Refresh();

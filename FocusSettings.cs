@@ -16,7 +16,7 @@ sealed class FocusSettings : Form {
     Counter pointer,radius,margin,flash;
     SwitchRow review,respect,main,chat,bar,side,outline;
     int mode;
-    sealed class SwitchRow:CheckBox {
+    internal sealed class SwitchRow:CheckBox {
         public SwitchRow(){
             Appearance=Appearance.Button;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;
             Cursor=Cursors.Hand;DoubleBuffered=true;AccessibleRole=AccessibleRole.CheckButton;

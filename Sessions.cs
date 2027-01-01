@@ -55,6 +55,7 @@ partial class VoiceControl {
             mirror=local || (Visible && WindowState!=FormWindowState.Minimized),
             area=Screen.FromHandle(win).WorkingArea,previous=current};
         take.audio.Natural=naturalVoice;
+        take.audio.Options=audioPrefs;
         if(current==null && !local)take.recent=lastTarget;
         if(current==null && sinceOutput.IsRunning && sinceOutput.ElapsedMilliseconds<1800){
             if(local && lastPanel)take.prefix=page.Text;
@@ -69,7 +70,7 @@ partial class VoiceControl {
             var deadline=System.Diagnostics.Stopwatch.StartNew();
             var cancel=take.audio.Cancel.Token;
             take.destination=Task.Run(()=>Target.Resolve(win,cursor,settings,
-                ()=>cancel.IsCancellationRequested || take.audio.Touched || deadline.ElapsedMilliseconds>=1600,
+                ()=>cancel.IsCancellationRequested || take.audio.Touched || deadline.ElapsedMilliseconds>=2350,
                 ()=>take.started));
         }
         pressed=take;pending.Add(take);
@@ -161,7 +162,7 @@ partial class VoiceControl {
     }
     async Task<string> Transcribe(Take t){
         if(!t.panel){
-            if(await Task.WhenAny(t.destination,Task.Delay(1800))!=t.destination || t.destination.Result==null){
+            if(await Task.WhenAny(t.destination,Task.Delay(2550))!=t.destination || t.destination.Result==null){
                 t.audio.Stop.Set();
                 throw new IOException("No clear target. Click a text field and try again.");
             }
@@ -209,7 +210,8 @@ partial class VoiceControl {
             }
             string result=await resultTask;
             if(!session.Cancel.IsCancellationRequested && (t.target==null || !t.target.Password)){
-                if(session.BeforeRewrite.Length>0)beforeRewrite=session.BeforeRewrite;
+                if(session.Unpolished!=null)beforeRewrite=session.Unpolished;
+                else if(session.BeforeRewrite.Length>0)beforeRewrite=session.BeforeRewrite;
                 if(session.Fallback && result!=null && result.Length<session.Transcript.Length)
                     beforeRewrite=session.Transcript;
             }
@@ -221,6 +223,8 @@ partial class VoiceControl {
             if(t.panel)result=LiveWriter.Append(t.Continues(t.previous)?t.previous.result:t.prefix,result);
             if(t.panel)t.result=result;
             if(t.mirror && (t==current || !current.started || current.audio.Transcript.Length==0))page.Text=result;
+            if(session.Partial)Report(t,"Connection lost. Kept the last available words. Check the ending.");
+            if(session.EchoFallback)Report(t,"Echo cancellation unavailable. Used the Windows default input.");
             if(t.panel){t.inserted=true;return;}
             if(t.target!=null && t.target.ReviewOnly){
                 recovered=result;
@@ -229,13 +233,22 @@ partial class VoiceControl {
                 return;
             }
             var output=finalWriter ?? session.Writer;
-            t.inserted=await Task.Run(()=>!session.Cancel.IsCancellationRequested && output!=null && output.Update(result));
+            t.inserted=await Task.Run(()=>{
+                if(session.Cancel.IsCancellationRequested || output==null || session.Touched)return false;
+                if(t.target.FinalOnly)return output.Update(result);
+                Func<bool> safe=()=>!session.Touched && !t.target.Uncertain && Target.GetForegroundWindow()==t.window;
+                if(output.Finish(result,safe,session.Cancel.Token))return true;
+                // An editor may reject a punctuation rewrite but still accept the remaining speech.
+                return session.Unpolished!=null && output.Finish(session.Unpolished,safe,session.Cancel.Token);
+            });
             if(!t.inserted && !session.Cancel.IsCancellationRequested){
                 if(t.target!=null && t.target.Password)Report(t,"Password not inserted. Check the focused field.");
                 else{
                     recovered=result;
                     if(current==t)page.Text=result;
-                    Report(t,"Could not finish typing. Right-click the tray icon to review the transcript.");
+                    Report(t,session.Touched || t.window!=Target.GetForegroundWindow() ?
+                        "Editing or focus changed. Transcript saved in the tray." :
+                        "Could not verify the insertion point. Transcript saved in the tray.");
                 }
             }
         }catch(OperationCanceledException){RecoverDraft(t);Report(t,t.target!=null && t.target.Password?"Local Windows dictation timed out.":"Gemini timed out.");}
@@ -249,7 +262,7 @@ partial class VoiceControl {
             }
             if(pressed==t)EndPress();
             if(t.idleStop && t.inserted && current==t)Report(t,"Microphone off after 30 seconds of silence.");
-            else if(t.toggle && t.inserted && current==t)status.Text="Dictation complete.";
+            else if(t.toggle && t.inserted && current==t && !session.Partial && !session.EchoFallback)status.Text="Dictation complete.";
             pending.Remove(t);
             if(current==null && !quitting && deferredNotice.Length>0){
                 notice.Slide(deferredNotice,deferredArea);deferredNotice="";
