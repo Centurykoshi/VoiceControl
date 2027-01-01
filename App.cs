@@ -71,14 +71,7 @@ partial class Target {
                 return destination;
             }
             if(!a.HasKeyboardFocus)return null;
-            object pat;
-            if(el.TryGetCurrentPattern(ValuePattern.Pattern,out pat)){
-                if(((ValuePattern)pat).Current.IsReadOnly)return null;
-            }else if(el.TryGetCurrentPattern(TextPattern.Pattern,out pat)){
-                var sel=((TextPattern)pat).GetSelection();
-                if(sel.Length!=1 || !Object.Equals(sel[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute),false))return null;
-            }else return null;
-            if(a.ControlType!=ControlType.Edit && a.ControlType!=ControlType.Document && a.ControlType!=ControlType.ComboBox)return null;
+            if(a.IsOffscreen || !Editor(el))return null;
             return new Target{window=win,id=el.GetRuntimeId(),Browser=IsBrowser(a.ProcessId,a.FrameworkId)};
         } catch{return null;}
     }

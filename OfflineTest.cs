@@ -119,6 +119,7 @@ static class Checks {
         if(!active.FlushEdits().Wait(1500) || editor!="Hello there, more words" || active.Stop.WaitOne(0))return false;
         int count=writes;
         if(!active.Writer.Update(editor) || writes!=count)return false;
+        if(LiveWriter.Append("Pokémon and ","I love Pokémon")!="Pokémon and I love Pokémon")return false;
         if(LiveWriter.Join("Hello there.","Hello there, welcome")!="Hello there, welcome")return false;
         if(!Target.Modifier(160) || Target.Modifier(65) || Target.Modifier(8))return false;
         if(Target.SuffixUnits("की",n=>n==1?"की":"xकी")!=1)return false;

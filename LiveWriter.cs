@@ -8,6 +8,7 @@ class LiveWriter {
     volatile bool paused;
     public bool Blocked {get{return paused;}}
     string previous="";
+    public Func<bool> SpaceAtCaret;
     public bool StabilizeDrafts,Separate;
     // Line breaks must never become an Enter/submit key in a chat editor.
     static string Inline(string text){
@@ -43,7 +44,7 @@ class LiveWriter {
     }
     public LiveWriter(Func<string,string,bool> apply){edit=apply;}
     public static string Append(string first,string next){
-        if(first.Length==0 || next.Length==0)return first+next;
+        if(first.Length==0 || next.Length==0 || Char.IsWhiteSpace(first[first.Length-1]))return first+next;
         return first+((Char.IsWhiteSpace(next[0])||",.;:!?।".Contains(next.Substring(0,1)))?"":" ")+next;
     }
     public static string Join(string confirmed,string draft){
@@ -67,7 +68,7 @@ class LiveWriter {
             if(i==next.Length)i=0;
         }
         string old=written.Substring(i),tail=next.Substring(i);
-        if(written.Length==0 && Separate && ",.;:!?।".IndexOf(tail[0])<0)tail=" "+tail;
+        if(written.Length==0 && (SpaceAtCaret!=null?SpaceAtCaret():Separate) && ",.;:!?।".IndexOf(tail[0])<0)tail=" "+tail;
         if(!edit(old,tail)){paused=true;return false;}
         written=next;return true;
     }

@@ -14,6 +14,7 @@ sealed class Take {
     public Target target;
     public string key,result="",prefix="";
     public Target recent;
+    public bool quickResume;
     public volatile bool started;
     public bool panel,mirror,live,inserted,mouse,toggle,idleStop;
     public Rectangle area;
@@ -54,9 +55,10 @@ partial class VoiceControl {
             mirror=local || (Visible && WindowState!=FormWindowState.Minimized),
             area=Screen.FromHandle(win).WorkingArea,previous=current};
         take.audio.Natural=naturalVoice;
+        if(current==null && !local)take.recent=lastTarget;
         if(current==null && sinceOutput.IsRunning && sinceOutput.ElapsedMilliseconds<1800){
             if(local && lastPanel)take.prefix=page.Text;
-            if(!local)take.recent=lastTarget;
+            take.quickResume=true;
         }
         // Wait only for waveInClose, never for the previous network response.
         take.capture=fakeCapture!=null?fakeCapture():take.audio.CaptureAfter(micClosed);
@@ -199,7 +201,8 @@ partial class VoiceControl {
                 if(target!=null && !target.ReviewOnly){
                     var writer=new LiveWriter((old,text)=>!session.Touched && !session.Cancel.IsCancellationRequested &&
                         target.Insert(old,text,session.Cancel.Token,()=>session.Touched)){
-                        StabilizeDrafts=true,Separate=!target.Password && (t.Continues(t.previous) || target.SameAs(t.recent))};
+                        StabilizeDrafts=true,SpaceAtCaret=()=>!target.Password &&
+                            (t.Continues(t.previous)?target.NeedsSeparator(true):target.SameAs(t.recent) && target.NeedsSeparator(t.quickResume))};
                     if(target.FinalOnly)finalWriter=writer;
                     else session.Attach(writer);
                 }

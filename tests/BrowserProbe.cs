@@ -16,7 +16,7 @@ class BrowserProbe {
         string temp=Path.Combine(Path.GetTempPath(),token);
         Directory.CreateDirectory(temp);
         string html=Path.Combine(temp,"editor.html");
-        File.WriteAllText(html,"<title>"+token+"</title><button autofocus id='start'>Start here</button><input aria-label='Search sidebar' placeholder='Search'><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><input type='password' autocomplete='off' id='masked'><script>const editor=document.querySelector('div');document.getElementById('start').focus();editor.oninput=()=>{document.title='"+token+" '+editor.innerText.trim();if(editor.innerText.trim()==='Hello world! Next phrase.')setTimeout(()=>document.getElementById('masked').focus(),800);};document.onselectionchange=()=>{document.title='"+token+" '+editor.innerText.trim()+' sel='+getSelection().toString().length+' anchor='+getSelection().anchorOffset+' focus='+getSelection().focusOffset;};const mask=document.getElementById('masked');mask.oninput=()=>{document.onselectionchange=null;if(mask.value==='Sample42')document.title='"+token+" verified';};</script>");
+        File.WriteAllText(html,"<title>"+token+"</title><button autofocus id='start'>Start here</button><input aria-label='Search messages' placeholder='Search'><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><input readonly aria-label='Compose message'><input type='password' autocomplete='off' id='masked'><script>const editor=document.querySelector('div');document.getElementById('start').focus();editor.oninput=()=>{document.title='"+token+" '+editor.innerText.trim();if(editor.innerText.trim()==='Hello world! Next phrase.')setTimeout(()=>document.getElementById('masked').focus(),800);};document.onselectionchange=()=>{document.title='"+token+" '+editor.innerText.trim()+' sel='+getSelection().toString().length+' anchor='+getSelection().anchorOffset+' focus='+getSelection().focusOffset;};const mask=document.getElementById('masked');mask.oninput=()=>{document.onselectionchange=null;if(mask.value==='Sample42')document.title='"+token+" verified';};</script>");
         var edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Microsoft","Edge","Application","msedge.exe");
         if(args.Length>0 && args[0]=="chrome"){
             edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Google","Chrome","Application","chrome.exe");
@@ -103,7 +103,7 @@ class BrowserProbe {
                         Console.WriteLine("Browser probe passed: verified text in local contenteditable DOM");
                         var resumed=Target.Get(win);
                         if(resumed==null || !resumed.SameAs(target))return 9;
-                        var next=new LiveWriter((old,text)=>resumed.Insert(old,text,CancellationToken.None)){Separate=true};
+                        var next=new LiveWriter((old,text)=>resumed.Insert(old,text,CancellationToken.None)){SpaceAtCaret=()=>resumed.NeedsSeparator(false)};
                         if(!next.Update("Next phrase."))return 10;
                         for(int k=0;k<30;k++){
                             Thread.Sleep(100);title.Clear();GetWindowText(win,title,512);

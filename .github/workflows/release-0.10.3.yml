@@ -1,0 +1,92 @@
+name: Publish Voice Control v0.10.3
+on:
+  push:
+    branches: [main, fix/voice-targeting]
+    paths: ['.github/workflows/release-0.10.3.yml', '*.cs', 'tests/*.cs']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release binary and run offline tests
+        shell: powershell
+        run: |
+          .\build.ps1
+          if ((Get-Item .\VoiceControl.exe).VersionInfo.FileVersion -ne '0.10.3.0') {throw 'Wrong version'}
+          $test = Start-Process .\VoiceControl.exe -ArgumentList '--test','--preview' -Wait -PassThru
+          if ($test.ExitCode -ne 0) {throw "Offline suite failed with $($test.ExitCode)"}
+          Add-Type -AssemblyName System.Drawing
+          foreach ($name in @('settings','compact','dictation','focus')) {
+            $image = [Drawing.Image]::FromFile((Resolve-Path "$name.png"))
+            if ($name -ne 'focus' -and ($image.Width -lt 680 -or $image.Height -lt 520)) {throw 'Missing main window'}
+            if ($name -eq 'settings' -or $name -eq 'focus') {
+              $buffer=New-Object System.IO.MemoryStream
+              $image.Save($buffer,[Drawing.Imaging.ImageFormat]::Jpeg)
+              $data=[Convert]::ToBase64String($buffer.ToArray())
+              for ($i=0;$i -lt $data.Length;$i+=3500) {
+                Write-Output ("preview-$name " + $data.Substring($i,[Math]::Min(3500,$data.Length-$i)))
+              }
+              $buffer.Dispose()
+            }
+            $image.Dispose()
+          }
+          $reg = Start-Process .\VoiceControl.exe -ArgumentList '--test-registration' -Wait -PassThru
+          if ($reg.ExitCode -ne 0) {throw "Startup registration test failed with $($reg.ExitCode)"}
+          $app = Start-Process .\VoiceControl.exe -ArgumentList '--startup' -PassThru
+          try {
+            Start-Sleep -Seconds 4
+            $app.Refresh()
+            if ($app.HasExited -or $app.MainWindowHandle -ne [IntPtr]::Zero) {throw 'Expected a running tray app with no visible window'}
+          } finally {
+            if (!$app.HasExited) {Stop-Process -InputObject $app -Force}
+          }
+          $f="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+          & "$f\csc.exe" /codepage:65001 /nologo /optimize+ /win32icon:VoiceControl.ico /platform:x64 /target:exe /main:BrowserProbe /out:BrowserProbe.exe /r:System.Web.Extensions.dll /r:System.Net.Http.dll /r:System.Security.dll "/r:$f\WPF\UIAutomationClient.dll" "/r:$f\WPF\UIAutomationTypes.dll" "/r:$f\WPF\WindowsBase.dll" *.cs .\tests\BrowserProbe.cs
+          if ($LASTEXITCODE -ne 0) {throw "Browser fixture compile failed"}
+          .\BrowserProbe.exe
+          if ($LASTEXITCODE -ne 0) {throw "Browser probe failed with exit code $LASTEXITCODE"}
+          .\BrowserProbe.exe chrome
+          if ($LASTEXITCODE -ne 0) {throw "Chrome probe failed with exit code $LASTEXITCODE"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            VoiceControl.exe
+            compact.png
+            settings.png
+            dictation.png
+            focus.png
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Publish and verify the Windows download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum VoiceControl.exe | tee SHA256SUMS.txt
+          echo "Verified SHA256 $(cut -d ' ' -f1 SHA256SUMS.txt)"
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.10.3 VoiceControl.exe SHA256SUMS.txt compact.png settings.png dictation.png focus.png --target "$GITHUB_SHA" --latest --title "Voice Control v0.10.3" --notes "Portable Windows 10/11 x64 build, unsigned, requires .NET Framework 4.8. Quit the previous version from the tray before launching. Improved desktop editor detection, chat versus search targeting, and spacing when resuming dictation."
+          gh release download v0.10.3 --dir check
+          for shot in compact.png settings.png dictation.png focus.png; do cmp "$shot" "check/$shot"; done
+          cmp VoiceControl.exe check/VoiceControl.exe
+          cmp SHA256SUMS.txt check/SHA256SUMS.txt
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v0.10.3

@@ -14,6 +14,8 @@ public sealed class FocusRule {
     public bool Review=true, Respect=true, Main=true, Chat=true, AvoidBar=true, AvoidSide=true, Outline=true;
     public string Prefer="", Ignore="";
     internal static bool Check(){
+        if(Target.WebBrowser("chatgpt") || Target.WebBrowser("slack") || !Target.WebBrowser("brave") ||
+           Target.Composer("search messages") || !Target.Composer("ask chatgpt"))return false;
         var r=new FocusRule();
         double chat=r.Score(650,true,true,false,false,false,false);
         double side=r.Score(15,false,false,false,true,false,false);
@@ -54,6 +56,47 @@ partial class Target {
     public bool ReviewOnly;
     public Rectangle Highlight;
     public int HighlightMs;
+    internal static bool WebBrowser(string app){
+        switch(app){
+            case "chrome":case "msedge":case "firefox":case "brave":case "vivaldi":case "opera":
+            case "operagx":case "arc":case "zen":case "waterfox":case "librewolf":return true;
+            default:return false;
+        }
+    }
+    internal static bool Composer(string label){
+        return !FocusRule.Matches(label,"search,filter,find in") &&
+            FocusRule.Matches(label,"prompt-textarea,message,ask anything,ask chatgpt,ask gemini,ask copilot,send a chat,compose,chat input,send a prompt,type a prompt,enter a prompt,write a reply");
+    }
+    static bool Editor(AutomationElement el){
+        var kind=el.Current.ControlType;
+        if(kind==ControlType.Edit || kind==ControlType.Document || kind==ControlType.ComboBox)return Writable(el);
+        if(kind!=ControlType.Custom && kind!=ControlType.Group && kind!=ControlType.Pane)return false;
+        object pattern;
+        if(!el.TryGetCurrentPattern(TextPattern.Pattern,out pattern))return false;
+        return Writable(el);
+    }
+    internal bool NeedsSeparator(bool fallback){
+        if(Password || ReviewOnly)return false;
+        if(nativeFocus!=IntPtr.Zero)return fallback;
+        try{
+            if(window!=GetForegroundWindow())return false;
+            var el=AutomationElement.FocusedElement;
+            if(el==null || el.Current.IsPassword || !id.SequenceEqual(el.GetRuntimeId()))return false;
+            object pattern;
+            if(!el.TryGetCurrentPattern(TextPattern.Pattern,out pattern))return fallback;
+            var ranges=((TextPattern)pattern).GetSelection();
+            if(ranges.Length!=1)return fallback;
+            var start=System.Windows.Automation.Text.TextPatternRangeEndpoint.Start;
+            var end=System.Windows.Automation.Text.TextPatternRangeEndpoint.End;
+            var range=ranges[0].Clone();
+            if(range.CompareEndpoints(start,range,end)!=0)return false;
+            if(range.MoveEndpointByUnit(start,System.Windows.Automation.Text.TextUnit.Character,-1)==0)return false;
+            var prev=range.GetText(4);
+            if(String.IsNullOrEmpty(prev))return fallback;
+            char c=prev[prev.Length-1];
+            return !Char.IsWhiteSpace(c) && "([{/-".IndexOf(c)<0;
+        }catch{return fallback;}
+    }
     static bool Writable(AutomationElement el){
         object value;
         if(el.TryGetCurrentPattern(ValuePattern.Pattern,out value))return !((ValuePattern)value).Current.IsReadOnly;
@@ -89,10 +132,15 @@ partial class Target {
             var root=AutomationElement.FromHandle(win);
             var rootId=root.GetRuntimeId();
             var viewport=BoxOf(root);
-            bool browser=IsBrowser(pid,root.Current.FrameworkId) || app=="opera" || app=="vivaldi";
+            bool browser=WebBrowser(app);
             var filter=new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
                 new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document),
-                new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ComboBox));
+                new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ComboBox),
+                new AndCondition(new OrCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Custom),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Group),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Pane)),
+                    new PropertyCondition(AutomationElement.IsTextPatternAvailableProperty,true)));
             var list=root.FindAll(TreeScope.Descendants,filter);
             AutomationElement winner=null;
             double best=double.NegativeInfinity,second=best;
@@ -103,7 +151,7 @@ partial class Target {
                     var a=field.Current;
                     if(a.IsPassword || !a.IsEnabled || !a.IsKeyboardFocusable || a.IsOffscreen || a.ProcessId==self)continue;
                     var box=Rectangle.Intersect(viewport,BoxOf(field));
-                    if(box.Width<8 || box.Height<6 || !Writable(field))continue;
+                    if(box.Width<8 || box.Height<6 || !Editor(field))continue;
                     var label=(a.Name+" "+a.AutomationId).ToLowerInvariant();
                     if(FocusRule.Matches(label,rule.Ignore))continue;
                     bool doc=false,side=false,toolbar=false;
@@ -116,19 +164,21 @@ partial class Target {
                         if(kind==ControlType.ToolBar)toolbar=true;
                         if(FocusRule.Matches(parent.Current.Name??"","sidebar,side bar,navigation,side panel"))side=true;
                     }
-                    bool chat=FocusRule.Matches(label,"prompt-textarea,message,ask anything,send a chat,compose,chat input,send a prompt,type a prompt,"+rule.Prefer);
+                    bool chat=Composer(label) || FocusRule.Matches(label,rule.Prefer);
                     bool bar=browser && !doc && (toolbar || FocusRule.Matches(label,"address,omnibox,urlbar,location bar,search or enter"));
                     if(browser && !doc && !bar && !chat && !a.HasKeyboardFocus)continue;
                     if(!seen.Add(box.ToString()))continue;
                     bool search=FocusRule.Matches(label,"search,filter");
-                    if(search && box.Right<=viewport.Left+viewport.Width*.34)side=true;
+                    if(FocusRule.Matches(label,"sidebar,side bar,side panel") ||
+                        (search && (box.Right<=viewport.Left+viewport.Width*.34 || box.Left>=viewport.Right-viewport.Width*.34)))side=true;
                     double dx=Math.Max(0,Math.Max(box.Left-cursor.X,cursor.X-box.Right));
                     double dy=Math.Max(0,Math.Max(box.Top-cursor.Y,cursor.Y-box.Bottom));
-                    double score=rule.Score(Math.Sqrt(dx*dx+dy*dy),doc && !side,chat,bar,side,
+                    double score=rule.Score(Math.Sqrt(dx*dx+dy*dy),(doc || !browser) && !side,chat,bar,side,
                         FocusRule.Matches(label,rule.Prefer),a.HasKeyboardFocus);
                     if(score>best){second=best;best=score;winner=field;}
                     else if(score>second)second=score;
                 }catch(ElementNotAvailableException){}catch(InvalidOperationException){}
+                catch(System.Runtime.InteropServices.COMException){}catch(NotSupportedException){}
             }
             if(winner==null || (rule.Mode==0 && best<0))return null;
             if(!rule.Clear(best,second)){
@@ -144,7 +194,7 @@ partial class Target {
                 if(winner.Current.IsPassword || winner.Current.IsOffscreen || !Writable(winner) || stop() || win!=GetForegroundWindow())return null;
                 winner.SetFocus();
             }
-            for(int retry=0;retry<6 && !stop() && win==GetForegroundWindow();retry++){
+            for(int retry=0;retry<16 && !stop() && win==GetForegroundWindow();retry++){
                 var actual=Get(win);
                 if(actual!=null && !actual.Password && actual.id.SequenceEqual(id))return Mark(actual,winner,rule);
                 Thread.Sleep(20);
