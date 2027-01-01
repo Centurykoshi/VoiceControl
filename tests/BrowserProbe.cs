@@ -16,7 +16,7 @@ class BrowserProbe {
         string temp=Path.Combine(Path.GetTempPath(),token);
         Directory.CreateDirectory(temp);
         string html=Path.Combine(temp,"editor.html");
-        File.WriteAllText(html,"<title>"+token+"</title><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><input type='password' autocomplete='off' id='masked'><script>const editor=document.querySelector('div');editor.focus();editor.oninput=()=>{document.title='"+token+" '+editor.innerText.trim();if(editor.innerText.trim()==='Hello world! Next phrase.')setTimeout(()=>document.getElementById('masked').focus(),800);};const mask=document.getElementById('masked');mask.oninput=()=>{if(mask.value==='Sample42')document.title='"+token+" verified';};</script>");
+        File.WriteAllText(html,"<title>"+token+"</title><button autofocus id='start'>Start here</button><input aria-label='Search sidebar' placeholder='Search'><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><input type='password' autocomplete='off' id='masked'><script>const editor=document.querySelector('div');document.getElementById('start').focus();editor.oninput=()=>{document.title='"+token+" '+editor.innerText.trim();if(editor.innerText.trim()==='Hello world! Next phrase.')setTimeout(()=>document.getElementById('masked').focus(),800);};const mask=document.getElementById('masked');mask.oninput=()=>{if(mask.value==='Sample42')document.title='"+token+" verified';};</script>");
         var edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Microsoft","Edge","Application","msedge.exe");
         if(!File.Exists(edge)){Console.WriteLine("Browser probe skipped: Edge unavailable");return 0;}
         var app=Process.Start(edge,"--no-first-run --no-default-browser-check --force-renderer-accessibility --user-data-dir=\""+temp+"\\profile\" --app=\""+new Uri(html).AbsoluteUri+"\"");
@@ -27,7 +27,16 @@ class BrowserProbe {
                 var title=new StringBuilder(512);GetWindowText(win,title,512);
                 if(!title.ToString().StartsWith(token))continue;
                 var el=AutomationElement.FocusedElement;
-                if(el==null || el.Current.Name!=token)continue;
+                if(el==null)continue;
+                if(el.Current.Name=="Start here"){
+                    var settings=new System.Collections.Generic.Dictionary<string,FocusRule>{{"*",new FocusRule()}};
+                    var auto=Target.Resolve(win,new System.Drawing.Point(-5000,-5000),settings,()=>false,()=>true);
+                    if(auto==null || auto.Password || auto.HighlightMs==0) return 41;
+                    el=AutomationElement.FocusedElement;
+                    if(el.Current.Name!=token)return 42;
+                    Console.WriteLine("Smart Focus selected composer over sidebar in Edge");
+                }
+                if(el.Current.Name!=token)continue;
                 object pattern;
                 Console.WriteLine("Browser fixture: type={0} value={1} text={2} framework={3}",el.Current.ControlType.ProgrammaticName,
                     el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern),el.TryGetCurrentPattern(TextPattern.Pattern,out pattern),el.Current.FrameworkId);

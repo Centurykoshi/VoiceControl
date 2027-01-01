@@ -14,7 +14,8 @@ sealed class Take {
     public Target target;
     public string key,result="",prefix="";
     public Target recent;
-    public bool panel,mirror,live,started,inserted,mouse,toggle;
+    public volatile bool started;
+    public bool panel,mirror,live,inserted,mouse,toggle;
     public Rectangle area;
     public IntPtr window;
     public Take previous;
@@ -43,7 +44,7 @@ partial class VoiceControl {
     Task micClosed=Task.FromResult(true);
     string beforeRewrite="";
     void BeginSession(IntPtr win){
-        if(pressed!=null || quitting || recordingKeys)return;
+        if(pressed!=null || quitting || recordingKeys || editingFocus)return;
         bool local=win==Handle;
         // Never open the microphone for dictation into our API credential field.
         if(local && CredentialEntryActive)return;
@@ -60,7 +61,15 @@ partial class VoiceControl {
         // Wait only for waveInClose, never for the previous network response.
         take.capture=fakeCapture!=null?fakeCapture():take.audio.CaptureAfter(micClosed);
         micClosed=take.capture;
-        if(!local)take.destination=Task.Run(()=>Target.Get(win));
+        if(!local){
+            var cursor=Cursor.Position;
+            var settings=profiles;
+            var deadline=System.Diagnostics.Stopwatch.StartNew();
+            var cancel=take.audio.Cancel.Token;
+            take.destination=Task.Run(()=>Target.Resolve(win,cursor,settings,
+                ()=>cancel.IsCancellationRequested || take.audio.Touched || deadline.ElapsedMilliseconds>=1600,
+                ()=>take.started));
+        }
         pressed=take;pending.Add(take);
         notice.Dismiss();
         status.Text="Audio goes to Google. Esc cancels dictation.";
@@ -142,9 +151,13 @@ partial class VoiceControl {
         if(!t.panel){
             if(await Task.WhenAny(t.destination,Task.Delay(1800))!=t.destination || t.destination.Result==null){
                 t.audio.Stop.Set();
-                throw new IOException("Click in a text field or activate the Text tool first.");
+                throw new IOException("No clear target. Click a text field and try again.");
             }
             t.target=t.destination.Result;
+            if(t.target.HighlightMs>0 && !t.target.Highlight.IsEmpty &&
+               Target.GetForegroundWindow()==t.window && !t.audio.Cancel.IsCancellationRequested){
+                try{new FocusFrame(t.target.Highlight,t.target.HighlightMs).Show();}catch{}
+            }
             if(t.target.Password){
                 t.mirror=false;t.key=null;
                 status.Text="Local Windows dictation. Finish to insert.";

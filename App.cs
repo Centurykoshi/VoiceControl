@@ -306,8 +306,9 @@ partial class VoiceControl:Form {
         }
         SetupVoiceModes();
         Btn("Quit",14,sky.Height-55,54,40,0,()=>{quitting=true;Close();});
+        Btn("Smart Focus",76,sky.Height-53,115,35,1,EditFocus).AccessibleName="Smart Focus";
         saveState=new Label{BackColor=Color.Transparent,ForeColor=Art.C(0xbdb9d1),TextAlign=ContentAlignment.MiddleRight,
-            Location=new Point(159,sky.Height-54),Size=new Size(186,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
+            Location=new Point(192,sky.Height-54),Size=new Size(153,36),Font=new Font("Segoe UI",12,GraphicsUnit.Pixel),Text="Saves automatically"};
         sky.Controls.Add(saveState);
         persistTimer.Tick+=(s,e)=>SavePending();
         Disposed+=(s,e)=>persistTimer.Dispose();
@@ -356,8 +357,9 @@ partial class VoiceControl:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Icon=Icon;tray.Text="Voice Control";tray.Visible=true;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open();};
         var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Art.C(0x181818),ForeColor=Color.White,Renderer=new MenuPaint()};
-        LoadVoice();ShowVoiceMode();
+        LoadVoice();ShowVoiceMode();LoadFocus();
         menu.Items.Add("Settings",null,(s,e)=>Open());
+        menu.Items.Add("Smart Focus",null,(s,e)=>{Open();EditFocus();});
         var finish=menu.Items.Add("Stop dictation",null,(s,e)=>FinishToggle());
         var priorText=menu.Items.Add("Review before rewrite",null,(s,e)=>{if(current==null){page.Text=beforeRewrite;Open();}});
         var review=menu.Items.Add("Review last missed dictation",null,(s,e)=>{
@@ -419,7 +421,7 @@ partial class VoiceControl:Form {
     }
     IntPtr MouseShortcut(int code,IntPtr msg,IntPtr p){
         // WH_MOUSE_LL, WM_XBUTTONDOWN / WM_XBUTTONUP
-        if(code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
+        if(!editingFocus && code>=0 && (msg==(IntPtr)0x20B || msg==(IntPtr)0x20C) && (Marshal.ReadInt32(p,12)&1)==0){
             int button=Marshal.ReadInt32(p,8)>>16;
             if(msg==(IntPtr)0x20C && button==heldMouse && heldMouse!=0){
                 heldMouse=0;long duration=clock.ElapsedMilliseconds;
@@ -438,7 +440,7 @@ partial class VoiceControl:Form {
         return CallNextHookEx(mouseHook,code,msg,p);
     }
     IntPtr Keyboard(int code,IntPtr msg,IntPtr p){
-        if(code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
+        if(!editingFocus && code>=0 && (Marshal.ReadInt32(p,8)&16)==0){
             int k=Marshal.ReadInt32(p);
             bool up=(Marshal.ReadInt32(p,8)&128)!=0;
             bool local=Target.GetForegroundWindow()==Handle;
@@ -481,6 +483,7 @@ partial class VoiceControl:Form {
         }
         if(args.Contains("--test")){
             try{
+                if(!FocusRule.Check())return 96;
                 if(!Checks.Overlays())return 23;
                 if(!Checks.CatchUp())return 29;
                 if(!Checks.SlowEditor())return 28;
@@ -557,6 +560,11 @@ partial class VoiceControl:Form {
                         }
                     }
                     if(args.Contains("--preview")){
+                        using(var focus=new FocusSettings(f.profiles))
+                        using(var shot=new Bitmap(focus.Width,focus.Height)){
+                            focus.DrawToBitmap(shot,focus.ClientRectangle);
+                            shot.Save("focus.png");
+                        }
                         using(var small=new VoiceControl(true,false,new Size(720,550)))
                         using(var image=new Bitmap(small.sky.Width,small.sky.Height)){
                             if(!small.CheckVoiceModes())return 93;

@@ -29,26 +29,20 @@ sealed class Surface : Panel {
         using(var g=Graphics.FromImage(paper)){
             g.SmoothingMode=SmoothingMode.AntiAlias;
             g.Clear(Art.C(0x101016));
-            using(var panel=new LinearGradientBrush(new Rectangle(0,46,Rail,Height-46),Art.C(0x1d1e27),Art.C(0x131419),78f))
+            using(var panel=new LinearGradientBrush(new Rectangle(0,46,Rail,Height-46),Art.C(0x193434),Art.C(0x112425),78f))
                 g.FillRectangle(panel,0,46,Rail,Height-46);
             int center=Rail+Canvas.Width/2;
             var area=g.Save();g.SetClip(Canvas);
-            using(var glow=new GraphicsPath()){
-                glow.AddEllipse(center-405,Canvas.Top+Canvas.Height/2-310,810,620);
-                using(var brush=new PathGradientBrush(glow)){
-                    brush.CenterColor=Color.FromArgb(107,91,79,151);
-                    brush.SurroundColors=new[]{Color.FromArgb(0,85,74,145)};
-                    g.FillPath(brush,glow);
-                }
-            }
-            using(var pen=new Pen(Color.FromArgb(15,178,172,235),.8f)){
-                for(int i=0;i<19;i++){
-                    g.DrawBezier(pen,Rail,Height-138+i*7,center-65,Height+70,center+84,Height-235+i*6,Width+10,Height-149+i*10);
-                    g.DrawBezier(pen,Rail,147+i*5,center-95,18+i*4,center+49,7,Width+15,115+i*5);
+            using(var baseFill=new LinearGradientBrush(Canvas,Art.C(0x102e30),Art.C(0x0d1b21),78f))
+                g.FillRectangle(baseFill,Canvas);
+            using(var line=new Pen(Color.FromArgb(18,128,211,187),1f)){
+                for(int i=0;i<9;i++){
+                    int y=Height-100+i*9;
+                    g.DrawBezier(line,Rail,y,center-10,y+95,center+35,y-104,Width+5,y-32);
                 }
             }
             g.Restore(area);
-            using(var bar=new SolidBrush(Art.C(0x15151c)))g.FillRectangle(bar,0,0,Width,46);
+            using(var bar=new SolidBrush(Art.C(0x0b1b1d)))g.FillRectangle(bar,0,0,Width,46);
             using(var pen=new Pen(Art.C(0x32333e))){
                 g.DrawLine(pen,0,46,Width,46);g.DrawLine(pen,Rail,46,Rail,Height);
                 g.DrawLine(pen,20,Height-69,Rail-20,Height-69);
@@ -61,7 +55,7 @@ sealed class Surface : Panel {
             string[] tips={"Click to change","Optional second shortcut","Show words as you speak","Start in the tray at sign-in"};
             for(int i=0;i<4;i++){
                 int y=Row(i);
-                using(var line=new Pen(Art.C(0x32323e)))g.DrawLine(line,23,y-Pitch/2,Rail-23,y-Pitch/2);
+                using(var line=new Pen(Art.C(0x30504e)))g.DrawLine(line,23,y-Pitch/2,Rail-23,y-Pitch/2);
                 Glyph(g,33,y,i);
                 Art.Txt(g,names[i],57,y-18,13,0xf5f4fb,true);
                 if(i>=2)Art.Txt(g,tips[i],57,y+2,12,0xbabac9);
@@ -89,7 +83,7 @@ sealed class Surface : Panel {
     }
     static void Glyph(Graphics g,int x,int y,int kind){
         var state=g.Save();g.TranslateTransform(x,y);
-        using(var pen=new Pen(Art.C(0xd1cbed),1.4f)){
+        using(var pen=new Pen(Art.C(0x9ae1cc),1.4f)){
             pen.StartCap=pen.EndCap=LineCap.Round;
             if(kind==0){
                 using(var rect=Art.Round(-10,-7,20,14,3))g.DrawPath(pen,rect);
@@ -146,12 +140,12 @@ sealed class Surface : Panel {
                 }
             }
         }
-        var backdrop=g.Save();g.SetClip(Canvas);DrawStars(g,pointer,clock.Elapsed.TotalSeconds);g.Restore(backdrop);
+        
         Art.Glass(g,242,70,105,25,12,0x42424d);
-        using(var dot=new SolidBrush(Art.C(ready?0xd7ccff:0x9898a3)))g.FillEllipse(dot,252,80,5,5);
+        using(var dot=new SolidBrush(Art.C(ready?0x81eac6:0x9898a3)))g.FillEllipse(dot,252,80,5,5);
         Art.Txt(g,ready?"Key saved":"Key required",264,74,12,0xcacacf);
         using(var fill=new SolidBrush(Art.C(0x161619)))g.FillRectangle(fill,20,142,328,39);
-        using(var edge=new Pen(Art.C(focused?0xbfb6ef:0x474752)))g.DrawLine(edge,20,181,348,181);
+        using(var edge=new Pen(Art.C(focused?0x77dbbe:0x474752)))g.DrawLine(edge,20,181,348,181);
         page.Draw(g,Canvas,shortcut,clock.Elapsed.TotalSeconds);
     }
     protected override void Dispose(bool disposing){
