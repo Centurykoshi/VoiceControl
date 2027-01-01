@@ -124,11 +124,26 @@ partial class Target {
             System.Windows.Automation.Text.TextUnit.Character,-old.Length);
         if(VisibleSuffix(probe.GetText(-1))!=old)return false;
         if(VisibleSuffix(pattern.DocumentRange.GetText(-1))!=old)return false;
+        // For a whole-editor draft only, use the dedicated selection keys if
+        // Chrome ignores Select All. Re-read the caret before the second attempt.
+        for(int attempt=0;attempt<2;attempt++){
         var keys=new Input[4];
         keys[0]=new Input{type=1,keyCode=17};
         keys[1]=new Input{type=1,keyCode=65};
         keys[2]=new Input{type=1,keyCode=65,flags=2};
         keys[3]=new Input{type=1,keyCode=17,flags=2};
+        if(attempt==1){
+            var current=pattern.GetSelection();
+            if(current.Length!=1 || !String.IsNullOrEmpty(current[0].GetText(-1)))return false;
+            var suffix=current[0].Clone();
+            suffix.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,
+                System.Windows.Automation.Text.TextUnit.Character,-old.Length);
+            if(VisibleSuffix(suffix.GetText(-1))!=old || VisibleSuffix(pattern.DocumentRange.GetText(-1))!=old)return false;
+            keys=new Input[]{
+                new Input{type=1,keyCode=17},new Input{type=1,keyCode=16},
+                new Input{type=1,keyCode=36,flags=1},new Input{type=1,keyCode=36,flags=3},
+                new Input{type=1,keyCode=16,flags=2},new Input{type=1,keyCode=17,flags=2}};
+        }
         if(!SameAs(Get(window)) || ModifiersDown() || ct.IsCancellationRequested ||
             (interrupted!=null && interrupted()) || window!=GetForegroundWindow())return false;
         if(SendInput((uint)keys.Length,keys,40)!=keys.Length)return false;
@@ -136,6 +151,7 @@ partial class Target {
             if(ct.WaitHandle.WaitOne(18) || window!=GetForegroundWindow())return false;
             selection=pattern.GetSelection();
             if(selection.Length==1 && VisibleSuffix(selection[0].GetText(-1))==old)return true;
+        }
         }
         return false;
     }
