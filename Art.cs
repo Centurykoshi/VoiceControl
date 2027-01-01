@@ -138,7 +138,7 @@ class Soft:Button{
                 Art.Box(g,inset,inset,Width-2*inset-1,Height-2*inset-1,7,a,b,a);
                 rect.Width-=22;
                 using(var pen=new Pen(Art.C(0x17171b),1.6f))
-                    g.DrawLines(pen,new[]{new Point(Width-27,21),new Point(Width-24,24),new Point(Width-19,17)});
+                    g.DrawLines(pen,new[]{new Point(Width-25,Height/2),new Point(Width-22,Height/2+3),new Point(Width-16,Height/2-4)});
             }
             if(style==2){
                 Art.Glass(g,1,1,Width-3,Height-3,6,Mix(0x3c3c3c,0xa0a0a0,highlight));
