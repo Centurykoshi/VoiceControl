@@ -17,6 +17,7 @@ partial class Target {
     [StructLayout(LayoutKind.Explicit,Size=40)]
     struct Input {
         [FieldOffset(0)] public int type;
+        [FieldOffset(8)] public ushort keyCode;
         [FieldOffset(10)] public ushort scan;
         [FieldOffset(12)] public int flags;
     }
@@ -106,6 +107,39 @@ partial class Target {
         return 0;
     }
     // Chromium can expose nonbreaking spaces for spaces inserted into contenteditable.
+    bool SelectBrowserDraft(string old,System.Threading.CancellationToken ct,Func<bool> interrupted){
+        // Some Chromium builds expose the range but do not honor UIA Select.
+        // Only use keyboard selection after rereading the exact caret suffix.
+        if(!Browser || old.Length>256 || old.Any(c=>c<32 || c>126))return false;
+        var el=AutomationElement.FocusedElement;
+        if(!el.GetRuntimeId().SequenceEqual(id) || el.Current.IsPassword)return false;
+        var pattern=(TextPattern)el.GetCurrentPattern(TextPattern.Pattern);
+        var selection=pattern.GetSelection();
+        if(selection.Length!=1)return false;
+        var selected=VisibleSuffix(selection[0].GetText(-1));
+        if(selected==old)return true;
+        if(!String.IsNullOrEmpty(selected))return false;
+        var probe=selection[0].Clone();
+        probe.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,
+            System.Windows.Automation.Text.TextUnit.Character,-old.Length);
+        if(VisibleSuffix(probe.GetText(-1))!=old)return false;
+        var keys=new Input[2+old.Length*2];
+        keys[0]=new Input{type=1,keyCode=16};
+        for(int n=0;n<old.Length;n++){
+            keys[1+n*2]=new Input{type=1,keyCode=37,flags=1};
+            keys[2+n*2]=new Input{type=1,keyCode=37,flags=3};
+        }
+        keys[keys.Length-1]=new Input{type=1,keyCode=16,flags=2};
+        if(!SameAs(Get(window)) || ModifiersDown() || ct.IsCancellationRequested ||
+            (interrupted!=null && interrupted()) || window!=GetForegroundWindow())return false;
+        if(SendInput((uint)keys.Length,keys,40)!=keys.Length)return false;
+        for(int n=0;n<12;n++){
+            if(ct.WaitHandle.WaitOne(18) || window!=GetForegroundWindow())return false;
+            selection=pattern.GetSelection();
+            if(selection.Length==1 && VisibleSuffix(selection[0].GetText(-1))==old)return true;
+        }
+        return false;
+    }
     string VisibleSuffix(string value){
         return Browser && value!=null?value.Replace('\u00A0',' '):value;
     }
@@ -153,7 +187,7 @@ partial class Target {
                     if(!focus.GetRuntimeId().SequenceEqual(id) || focus.Current.IsPassword)return false;
                     var pattern=(TextPattern)focus.GetCurrentPattern(TextPattern.Pattern);
                     var sel=pattern.GetSelection();
-                    if(sel.Length!=1 || sel[0].GetText(1)!="")return false;
+                    if(sel.Length!=1 || !String.IsNullOrEmpty(sel[0].GetText(-1)))return false;
                     var range=sel[0].Clone();
                     if(SuffixUnits(VisibleSuffix(old),n=>{
                         range=sel[0].Clone();
@@ -161,7 +195,7 @@ partial class Target {
                         return VisibleSuffix(range.GetText(-1));
                     })==0)continue;
                     if(ct.IsCancellationRequested || window!=GetForegroundWindow() || (interrupted!=null && interrupted()))return false;
-                    range.Select();
+                    try{range.Select();}catch(InvalidOperationException){if(!Browser)throw;}catch(COMException){if(!Browser)throw;}
                     for(int checkIndex=0;checkIndex<10;checkIndex++){
                         var check=pattern.GetSelection();
                         if(check.Length==1 && VisibleSuffix(check[0].GetText(-1))==VisibleSuffix(old)){verified=true;break;}
@@ -169,7 +203,7 @@ partial class Target {
                     }
                     break;
                 }
-                if(!verified)return false;
+                if(!verified && !SelectBrowserDraft(old,ct,interrupted))return false;
                 now=Get(window);
                 if(!SameAs(now))return false;
             }catch{return false;}
