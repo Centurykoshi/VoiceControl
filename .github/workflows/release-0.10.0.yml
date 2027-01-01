@@ -1,8 +1,8 @@
 name: Publish Voice Control v0.10.0
 on:
   push:
-    branches: [main, feature/smart-focus]
-    paths: ['.github/workflows/release-0.10.0.yml', 'App.cs', 'SmartFocus.cs', 'FocusSettings.cs', 'tests/BrowserProbe.cs']
+    branches: [main]
+    paths: ['.github/workflows/release-0.10.0.yml']
 permissions:
   contents: read
 jobs:
@@ -63,7 +63,7 @@ jobs:
             focus.png
           if-no-files-found: error
   release:
-    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-focus]')
+    if: github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 5
