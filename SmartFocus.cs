@@ -46,6 +46,11 @@ public sealed class FocusRule {
 }
 
 partial class Target {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetPhysicalCursorPos(out Point location);
+    internal static Point Pointer(){
+        Point result;
+        return GetPhysicalCursorPos(out result)?result:Cursor.Position;
+    }
     public Rectangle Highlight;
     public int HighlightMs;
     static bool Writable(AutomationElement el){
@@ -76,7 +81,8 @@ partial class Target {
             FocusRule rule;
             if(!profiles.TryGetValue(app,out rule))rule=profiles["*"];
             var before=AutomationElement.FocusedElement;
-            if(before==null || before.Current.IsPassword || stop())return initial;
+            if(before==null || before.Current.IsPassword || stop())return null;
+            if(initial!=null && !initial.id.SequenceEqual(before.GetRuntimeId()))return null;
             if(rule.Mode==2 || (initial!=null && rule.Respect))return Mark(initial,before,rule);
             var startId=before.GetRuntimeId();
             var root=AutomationElement.FromHandle(win);
@@ -123,7 +129,7 @@ partial class Target {
                     else if(score>second)second=score;
                 }catch(ElementNotAvailableException){}catch(InvalidOperationException){}
             }
-            if(winner==null || !rule.Clear(best,second))return null;
+            if(winner==null || (rule.Mode==0 && best<0) || !rule.Clear(best,second))return null;
             int[] id=winner.GetRuntimeId();
             if(stop() || win!=GetForegroundWindow() || !AutomationElement.FocusedElement.GetRuntimeId().SequenceEqual(startId))return null;
             if(!id.SequenceEqual(startId)){
@@ -149,9 +155,13 @@ sealed class FocusFrame : Form {
     protected override CreateParams CreateParams {
         get {var p=base.CreateParams;p.ExStyle|=0x08000000|0x80|0x20|0x80000;return p;}
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PhysicalToLogicalPointForPerMonitorDPI(IntPtr hwnd,ref Point point);
     internal FocusFrame(Rectangle box,int ms){
         FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
         StartPosition=FormStartPosition.Manual;BackColor=Art.C(0x18bd9e);
+        Point a=box.Location,b=new Point(box.Right,box.Bottom);
+        if(PhysicalToLogicalPointForPerMonitorDPI(Handle,ref a) && PhysicalToLogicalPointForPerMonitorDPI(Handle,ref b))
+            box=Rectangle.FromLTRB(a.X,a.Y,b.X,b.Y);
         box.Inflate(3,3);Bounds=box;
         var border=new Region(ClientRectangle);
         border.Exclude(new Rectangle(2,2,Width-4,Height-4));Region=border;

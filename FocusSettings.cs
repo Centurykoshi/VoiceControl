@@ -112,13 +112,13 @@ sealed class FocusSettings : Form {
         Caption("Skip field labels",324,377,270,true);
         prefer=Input("Preferred labels",24,404,274);ignore=Input("Excluded labels",324,404,274);
         Caption("Separate keywords with commas. App profiles use names like chrome.exe.",24,434,578);
-        Caption("Close matches pause dictation. Click a field and try again.",24,457,574);
+        Caption("If two fields score too closely, click one and try again.",24,457,574);
         error=Caption("",24,483,574);error.ForeColor=Art.C(0xa04525);
         ActionButton("Reset profile",24,513,125,()=>{Rules[key]=new FocusRule();ReadRule();});
         CancelButton=ActionButton("Cancel",374,513,90,()=>DialogResult=DialogResult.Cancel);
         var save=ActionButton("Save changes",472,513,126,()=>{Store();DialogResult=DialogResult.OK;});
         save.BackColor=teal;save.ForeColor=Color.White;
-        apps.SelectionChangeCommitted+=(s,e)=>{Store();key=apps.SelectedIndex==0?"*":apps.Text.Substring(0,apps.Text.Length-4);ReadRule();};
+        apps.SelectionChangeCommitted+=(s,e)=>{Store();key=apps.SelectedIndex==0?"*":((string)apps.SelectedItem).Substring(0,((string)apps.SelectedItem).Length-4);ReadRule();};
         outline.CheckedChanged+=(s,e)=>flash.Enabled=outline.Checked;
         ListApps();
     }

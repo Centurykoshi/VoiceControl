@@ -562,7 +562,10 @@ partial class VoiceControl:Form {
                     if(args.Contains("--preview")){
                         using(var focus=new FocusSettings(f.profiles))
                         using(var shot=new Bitmap(focus.Width,focus.Height)){
-                            focus.DrawToBitmap(shot,focus.ClientRectangle);
+                            focus.Show();
+                            focus.Refresh();
+                            focus.DrawToBitmap(shot,new Rectangle(Point.Empty,focus.Size));
+                            focus.Hide();
                             shot.Save("focus.png");
                         }
                         using(var small=new VoiceControl(true,false,new Size(720,550)))

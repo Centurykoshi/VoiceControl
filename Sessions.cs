@@ -62,7 +62,7 @@ partial class VoiceControl {
         take.capture=fakeCapture!=null?fakeCapture():take.audio.CaptureAfter(micClosed);
         micClosed=take.capture;
         if(!local){
-            var cursor=Cursor.Position;
+            var cursor=Target.Pointer();
             var settings=profiles;
             var deadline=System.Diagnostics.Stopwatch.StartNew();
             var cancel=take.audio.Cancel.Token;

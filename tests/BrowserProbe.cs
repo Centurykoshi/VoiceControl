@@ -11,13 +11,18 @@ class BrowserProbe {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern int GetWindowText(IntPtr hwnd,StringBuilder title,int length);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int pid);
-    [MTAThread] static int Main(){
+    [MTAThread] static int Main(string[] args){
         string token="VoiceControlTest"+Guid.NewGuid().ToString("N");
         string temp=Path.Combine(Path.GetTempPath(),token);
         Directory.CreateDirectory(temp);
         string html=Path.Combine(temp,"editor.html");
         File.WriteAllText(html,"<title>"+token+"</title><button autofocus id='start'>Start here</button><input aria-label='Search sidebar' placeholder='Search'><div contenteditable='true' role='textbox' aria-multiline='true' aria-label='"+token+"' id='prompt-textarea'><p><br></p></div><input type='password' autocomplete='off' id='masked'><script>const editor=document.querySelector('div');document.getElementById('start').focus();editor.oninput=()=>{document.title='"+token+" '+editor.innerText.trim();if(editor.innerText.trim()==='Hello world! Next phrase.')setTimeout(()=>document.getElementById('masked').focus(),800);};const mask=document.getElementById('masked');mask.oninput=()=>{if(mask.value==='Sample42')document.title='"+token+" verified';};</script>");
         var edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Microsoft","Edge","Application","msedge.exe");
+        if(args.Length>0 && args[0]=="chrome"){
+            edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Google","Chrome","Application","chrome.exe");
+            if(!File.Exists(edge)){Console.WriteLine("Chrome unavailable");return 0;}
+        }
+        Console.WriteLine("Browser probe starting "+Path.GetFileName(edge));
         if(!File.Exists(edge)){Console.WriteLine("Browser probe skipped: Edge unavailable");return 0;}
         var app=Process.Start(edge,"--no-first-run --no-default-browser-check --force-renderer-accessibility --user-data-dir=\""+temp+"\\profile\" --app=\""+new Uri(html).AbsoluteUri+"\"");
         try{
@@ -30,11 +35,14 @@ class BrowserProbe {
                 if(el==null)continue;
                 if(el.Current.Name=="Start here"){
                     var settings=new System.Collections.Generic.Dictionary<string,FocusRule>{{"*",new FocusRule()}};
+                    settings["*"].Mode=2;
+                    if(Target.Resolve(win,new System.Drawing.Point(0,0),settings,()=>false,()=>true)!=null)return 43;
+                    settings["*"].Mode=0;
                     var auto=Target.Resolve(win,new System.Drawing.Point(-5000,-5000),settings,()=>false,()=>true);
                     if(auto==null || auto.Password || auto.HighlightMs==0) return 41;
                     el=AutomationElement.FocusedElement;
                     if(el.Current.Name!=token)return 42;
-                    Console.WriteLine("Smart Focus selected composer over sidebar in Edge");
+                    Console.WriteLine("Smart Focus selected composer over sidebar in "+Path.GetFileName(edge)+"");
                 }
                 if(el.Current.Name!=token)continue;
                 object pattern;
